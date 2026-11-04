@@ -1,0 +1,628 @@
+"""
+Smart Campus Resource & Complaint Management System
+Database Seed Script - Idempotent seed data generation
+
+Run: python seed.py
+"""
+
+import mysql.connector
+from datetime import datetime, timedelta
+import random
+from passlib.hash import bcrypt
+
+# Database connection parameters
+DB_CONFIG = {
+    'host': 'localhost',
+    'user': 'root',
+    'password': 'root_password_change_me',
+    'database': 'campus_complaint_db'
+}
+
+# Demo passwords (all users: password123)
+DEMO_PASSWORD_HASH = bcrypt.hash('password123')
+
+def get_connection():
+    return mysql.connector.connect(**DB_CONFIG)
+
+def clear_data(cursor):
+    """Clear existing data in reverse dependency order"""
+    print("Clearing existing data...")
+    tables = [
+        'audit_log', 'escalation_log', 'feedback', 'status_history',
+        'assignment', 'complaint', 'device_token', 'asset', 'faculty',
+        'room', 'floor', 'building', 'users'
+    ]
+    for table in tables:
+        cursor.execute(f"DELETE FROM {table}")
+    print("Data cleared.")
+
+def seed_buildings_floors_rooms(cursor):
+    """Seed buildings, floors, and rooms"""
+    print("Seeding buildings, floors, and rooms...")
+
+    buildings_data = [
+        ('Laboratory Building', 3, True),
+        ('Classroom Building', 4, False),
+        ('Staff Room Building', 4, True),
+    ]
+
+    cursor.executemany(
+        "INSERT INTO building (name, total_floors, has_lift) VALUES (%s, %s, %s)",
+        buildings_data
+    )
+
+    # Get building IDs
+    cursor.execute("SELECT building_id, name FROM building ORDER BY building_id")
+    buildings = {name: bid for bid, name in cursor.fetchall()}
+
+    # Seed floors
+    floors = []
+    for building_name, (_, total_floors, _) in zip(buildings.keys(), buildings_data):
+        building_id = buildings[building_name]
+        for floor_no in range(total_floors):
+            cursor.execute(
+                "INSERT INTO floor (building_id, floor_no) VALUES (%s, %s)",
+                (building_id, floor_no)
+            )
+            floors.append((building_id, floor_no, cursor.lastrowid))
+
+    # Seed rooms (will add incharge_id after creating faculty)
+    rooms = []
+
+    # Laboratory Building - 14 labs + washrooms + lift
+    lab_building_floors = [f for f in floors if f[0] == buildings['Laboratory Building']]
+    lab_names = [
+        'DBMS Lab', 'OS Lab', 'CN Lab', 'AI Lab', 'ML Lab',
+        'Data Structures Lab', 'Programming Lab', 'Web Tech Lab',
+        'Compiler Lab', 'Software Engineering Lab', 'Cloud Computing Lab',
+        'IoT Lab', 'Cyber Security Lab', 'Mobile Computing Lab'
+    ]
+
+    lab_idx = 0
+    for floor_id, floor_no, _ in lab_building_floors[:3]:
+        # Labs
+        for i in range(5 if lab_idx + 5 <= len(lab_names) else len(lab_names) - lab_idx):
+            room_no = f"L{floor_no}{i+1:02d}"
+            cursor.execute(
+                "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+                (floor_id, room_no, lab_names[lab_idx], 'lab', random.randint(30, 60))
+            )
+            rooms.append(('lab', cursor.lastrowid, lab_names[lab_idx]))
+            lab_idx += 1
+        # Washrooms
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"L{floor_no}WR", f"Lab Building Floor {floor_no} Washroom", 'washroom', None)
+        )
+        # Staircase
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"L{floor_no}ST", f"Lab Building Floor {floor_no} Staircase", 'staircase', None)
+        )
+
+    # Lift
+    cursor.execute(
+        "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+        (lab_building_floors[0][2], 'L-LIFT', 'Lab Building Lift', 'lift', 10)
+    )
+
+    # Classroom Building - 16 classrooms + washrooms
+    classroom_building_floors = [f for f in floors if f[0] == buildings['Classroom Building']]
+    for floor_id, floor_no, _ in classroom_building_floors:
+        for i in range(1, 5):
+            room_no = f"{floor_no+1}{i:02d}"
+            name = f"Classroom {room_no}"
+            cursor.execute(
+                "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+                (floor_id, room_no, name, 'classroom', random.randint(40, 80))
+            )
+            rooms.append(('classroom', cursor.lastrowid, name))
+        # Washrooms
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"C{floor_no}WR", f"Classroom Building Floor {floor_no} Washroom", 'washroom', None)
+        )
+        # Staircase
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"C{floor_no}ST", f"Classroom Building Floor {floor_no} Staircase", 'staircase', None)
+        )
+
+    # Staff Room Building - Multiple staff rooms + washrooms + lift
+    staff_building_floors = [f for f in floors if f[0] == buildings['Staff Room Building']]
+    for floor_id, floor_no, _ in staff_building_floors:
+        for i in range(1, 5):
+            room_no = f"S{floor_no}{i:02d}"
+            name = f"Staff Room {room_no}"
+            cursor.execute(
+                "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+                (floor_id, room_no, name, 'staffroom', random.randint(6, 12))
+            )
+            rooms.append(('staffroom', cursor.lastrowid, name))
+        # Washrooms
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"S{floor_no}WR", f"Staff Room Building Floor {floor_no} Washroom", 'washroom', None)
+        )
+        # Staircase
+        cursor.execute(
+            "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+            (floor_id, f"S{floor_no}ST", f"Staff Room Building Floor {floor_no} Staircase", 'staircase', None)
+        )
+
+    # Lift
+    cursor.execute(
+        "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
+        (staff_building_floors[0][2], 'S-LIFT', 'Staff Room Building Lift', 'lift', 10)
+    )
+
+    print(f"Created {len(buildings)} buildings, {len(floors)} floors, and rooms.")
+    return buildings, rooms
+
+def seed_users(cursor):
+    """Seed users with different roles"""
+    print("Seeding users...")
+
+    # Get role IDs
+    cursor.execute("SELECT role_id, role_name FROM role")
+    roles = {name: rid for rid, name in cursor.fetchall()}
+
+    users_data = [
+        # Admin
+        ('Admin User', 'admin@rvce.edu.in', 'ADMIN001', DEMO_PASSWORD_HASH, roles['admin'], 'active'),
+
+        # Authority (HOD)
+        ('Dr. Rajesh Kumar', 'hod.cse@rvce.edu.in', 'EMP-HOD-001', DEMO_PASSWORD_HASH, roles['authority'], 'active'),
+
+        # Maintenance Staff
+        ('Ramesh Electrician', 'ramesh.m@rvce.edu.in', 'EMP-M-001', DEMO_PASSWORD_HASH, roles['maintenance_staff'], 'active'),
+        ('Suresh Plumber', 'suresh.m@rvce.edu.in', 'EMP-M-002', DEMO_PASSWORD_HASH, roles['maintenance_staff'], 'active'),
+        ('Kumar Technician', 'kumar.m@rvce.edu.in', 'EMP-M-003', DEMO_PASSWORD_HASH, roles['maintenance_staff'], 'active'),
+
+        # Faculty
+        ('Dr. Priya Sharma', 'priya.sharma@rvce.edu.in', 'EMP-F-001', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+        ('Prof. Ankit Verma', 'ankit.verma@rvce.edu.in', 'EMP-F-002', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+        ('Dr. Meera Patel', 'meera.patel@rvce.edu.in', 'EMP-F-003', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+        ('Prof. Vikram Singh', 'vikram.singh@rvce.edu.in', 'EMP-F-004', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+        ('Dr. Kavita Nair', 'kavita.nair@rvce.edu.in', 'EMP-F-005', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+        ('Prof. Arun Reddy', 'arun.reddy@rvce.edu.in', 'EMP-F-006', DEMO_PASSWORD_HASH, roles['faculty'], 'active'),
+
+        # Students
+        ('Rahul Krishnan', 'rahul.k@rvce.edu.in', '1RV21CS001', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Sneha Agarwal', 'sneha.a@rvce.edu.in', '1RV21CS002', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Arjun Mehta', 'arjun.m@rvce.edu.in', '1RV21CS003', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Divya Iyer', 'divya.i@rvce.edu.in', '1RV21CS004', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Karthik Rao', 'karthik.r@rvce.edu.in', '1RV21CS005', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Priyanka Nambiar', 'priyanka.n@rvce.edu.in', '1RV21CS006', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Siddharth Joshi', 'siddharth.j@rvce.edu.in', '1RV21CS007', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Anjali Menon', 'anjali.m@rvce.edu.in', '1RV21CS008', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Rohan Bhat', 'rohan.b@rvce.edu.in', '1RV21CS009', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+        ('Neha Desai', 'neha.d@rvce.edu.in', '1RV21CS010', DEMO_PASSWORD_HASH, roles['student'], 'active'),
+    ]
+
+    cursor.executemany(
+        "INSERT INTO users (name, email, identifier, password_hash, role_id, status) VALUES (%s, %s, %s, %s, %s, %s)",
+        users_data
+    )
+
+    # Get user IDs
+    cursor.execute("SELECT user_id, identifier, role_id FROM users ORDER BY user_id")
+    users = {identifier: (uid, rid) for uid, identifier, rid in cursor.fetchall()}
+
+    print(f"Created {len(users)} users.")
+    return users, roles
+
+def seed_faculty_and_update_rooms(cursor, users, roles, rooms):
+    """Seed faculty table and update room in-charges"""
+    print("Seeding faculty and assigning room in-charges...")
+
+    # Get staff room IDs
+    cursor.execute("SELECT room_id, name FROM room WHERE type='staffroom' ORDER BY room_id LIMIT 6")
+    staff_rooms = list(cursor.fetchall())
+
+    # Get lab room IDs
+    cursor.execute("SELECT room_id, name FROM room WHERE type='lab' ORDER BY room_id")
+    lab_rooms = list(cursor.fetchall())
+
+    faculty_identifiers = [
+        'EMP-F-001', 'EMP-F-002', 'EMP-F-003',
+        'EMP-F-004', 'EMP-F-005', 'EMP-F-006'
+    ]
+
+    designations = ['Professor', 'Associate Professor', 'Assistant Professor']
+
+    for i, emp_id in enumerate(faculty_identifiers):
+        user_id = users[emp_id][0]
+        staffroom_id = staff_rooms[i][0] if i < len(staff_rooms) else None
+        designation = designations[i % len(designations)]
+
+        cursor.execute(
+            "INSERT INTO faculty (user_id, designation, staffroom_id) VALUES (%s, %s, %s)",
+            (user_id, designation, staffroom_id)
+        )
+
+    # Assign lab in-charges (first 6 faculty members)
+    for i, (lab_room_id, lab_name) in enumerate(lab_rooms[:6]):
+        faculty_user_id = users[faculty_identifiers[i]][0]
+        cursor.execute(
+            "UPDATE room SET incharge_id = %s WHERE room_id = %s",
+            (faculty_user_id, lab_room_id)
+        )
+
+    print(f"Created {len(faculty_identifiers)} faculty records and assigned in-charges.")
+
+def seed_assets(cursor):
+    """Seed assets in rooms"""
+    print("Seeding assets...")
+
+    # Get room IDs by type
+    cursor.execute("SELECT room_id, type, name FROM room WHERE type IN ('lab', 'classroom', 'staffroom', 'washroom', 'lift')")
+    rooms = cursor.fetchall()
+
+    asset_templates = {
+        'lab': [
+            ('Projector', 'equipment', 10),
+            ('Desktop PC', 'equipment', 30),
+            ('Whiteboard', 'furniture', 5),
+            ('Ceiling Fan', 'electrical', 5),
+            ('LED Light', 'electrical', 8),
+            ('Network Switch', 'network', 3),
+            ('Network Point', 'network', 30),
+            ('Bench', 'furniture', 15),
+            ('AC Unit', 'electrical', 2),
+        ],
+        'classroom': [
+            ('Projector', 'equipment', 3),
+            ('Whiteboard', 'furniture', 2),
+            ('Ceiling Fan', 'electrical', 4),
+            ('LED Light', 'electrical', 6),
+            ('Network Point', 'network', 2),
+            ('Bench', 'furniture', 20),
+        ],
+        'staffroom': [
+            ('AC Unit', 'electrical', 2),
+            ('Ceiling Fan', 'electrical', 3),
+            ('LED Light', 'electrical', 4),
+            ('Network Point', 'network', 6),
+            ('Desk', 'furniture', 6),
+        ],
+        'washroom': [
+            ('Tap', 'plumbing', 3),
+            ('Flush', 'plumbing', 2),
+            ('LED Light', 'electrical', 2),
+            ('Exhaust Fan', 'electrical', 1),
+        ],
+        'lift': [
+            ('Lift Motor', 'equipment', 1),
+            ('LED Light', 'electrical', 2),
+            ('Exhaust Fan', 'electrical', 1),
+        ],
+    }
+
+    base_date = datetime.now() - timedelta(days=365*3)  # 3 years ago
+
+    assets_inserted = 0
+    for room_id, room_type, room_name in rooms:
+        if room_type not in asset_templates:
+            continue
+
+        for asset_name, category, max_count in asset_templates[room_type]:
+            count = random.randint(1, max_count) if max_count > 1 else 1
+            for i in range(count):
+                installation_date = base_date + timedelta(days=random.randint(0, 730))
+                # 10% chance of faulty asset
+                working_status = 'faulty' if random.random() < 0.1 else 'working'
+
+                full_name = f"{asset_name} {i+1}" if count > 1 else asset_name
+                cursor.execute(
+                    "INSERT INTO asset (room_id, name, category, installation_date, working_status) VALUES (%s, %s, %s, %s, %s)",
+                    (room_id, full_name, category, installation_date.date(), working_status)
+                )
+                assets_inserted += 1
+
+    print(f"Created {assets_inserted} assets.")
+
+def seed_complaints(cursor, users, roles):
+    """Seed realistic historical complaints with full lifecycle"""
+    print("Seeding complaints...")
+
+    # Get relevant IDs
+    cursor.execute("SELECT user_id FROM users WHERE role_id = %s", (roles['student'],))
+    student_ids = [row[0] for row in cursor.fetchall()]
+
+    cursor.execute("SELECT user_id FROM users WHERE role_id = %s", (roles['faculty'],))
+    faculty_ids = [row[0] for row in cursor.fetchall()]
+
+    cursor.execute("SELECT user_id FROM users WHERE role_id = %s", (roles['maintenance_staff'],))
+    staff_ids = [row[0] for row in cursor.fetchall()]
+
+    cursor.execute("SELECT user_id FROM users WHERE role_id = %s", (roles['admin'],))
+    admin_id = cursor.fetchone()[0]
+
+    cursor.execute("SELECT user_id FROM users WHERE role_id = %s", (roles['authority'],))
+    authority_id = cursor.fetchone()[0]
+
+    cursor.execute("SELECT category_id, name FROM complaint_category")
+    categories = {name: cid for cid, name in cursor.fetchall()}
+
+    cursor.execute("SELECT room_id FROM room WHERE type IN ('lab', 'classroom')")
+    room_ids = [row[0] for row in cursor.fetchall()]
+
+    cursor.execute("SELECT asset_id, room_id, name, category FROM asset")
+    assets = cursor.fetchall()
+
+    # Sample complaint descriptions by category
+    complaint_templates = {
+        'electrical': [
+            'LED lights flickering constantly',
+            'Ceiling fan not working',
+            'AC not cooling properly',
+            'Power socket sparking',
+            'Projector not turning on',
+        ],
+        'network': [
+            'Network point not working',
+            'WiFi connectivity issues',
+            'Ethernet cable damaged',
+            'No internet access',
+        ],
+        'furniture': [
+            'Broken bench needs repair',
+            'Whiteboard marker holder missing',
+            'Desk drawer stuck',
+            'Chair leg broken',
+        ],
+        'plumbing': [
+            'Tap leaking water',
+            'Flush not working',
+            'Water pressure very low',
+            'Washroom floor flooded',
+        ],
+        'equipment': [
+            'Projector display blurry',
+            'Desktop PC not booting',
+            'Keyboard keys not responding',
+            'Mouse not working',
+        ],
+        'cleaning': [
+            'Washroom needs cleaning',
+            'Floor tiles dirty',
+            'Dustbin overflowing',
+            'Cobwebs in corners',
+        ],
+    }
+
+    # Create 60 complaints with varied lifecycle states
+    complaint_states = [
+        # 15 closed complaints (happy path)
+        *[('closed', True, True) for _ in range(15)],
+        # 8 resolved (awaiting feedback)
+        *[('resolved', False, False) for _ in range(8)],
+        # 10 in_progress
+        *[('in_progress', False, False) for _ in range(10)],
+        # 12 assigned
+        *[('assigned', False, False) for _ in range(12)],
+        # 5 registered (not yet assigned)
+        *[('registered', False, False) for _ in range(5)],
+        # 5 reopened (feedback rejected)
+        *[('reopened', True, False) for _ in range(5)],
+        # 5 old high-priority (for escalation demo)
+        *[('assigned', False, False, True) for _ in range(5)],
+    ]
+
+    base_time = datetime.now()
+
+    for i, state_info in enumerate(complaint_states):
+        target_status = state_info[0]
+        has_feedback = state_info[1]
+        is_closed = state_info[2]
+        is_old_high_priority = len(state_info) > 3 and state_info[3]
+
+        # Select reporter (students or faculty)
+        reporter_id = random.choice(student_ids + faculty_ids)
+
+        # Select room and potentially an asset
+        room_id = random.choice(room_ids)
+        room_assets = [a for a in assets if a[1] == room_id]
+
+        # 70% chance to select a specific asset
+        asset_id = None
+        category_name = random.choice(list(complaint_templates.keys()))
+
+        if room_assets and random.random() < 0.7:
+            asset_id, _, asset_name, asset_category = random.choice(room_assets)
+            # Match category to asset category when possible
+            if asset_category in complaint_templates:
+                category_name = asset_category
+
+        category_id = categories[category_name]
+        description = random.choice(complaint_templates[category_name])
+
+        # Add asset name to description if asset selected
+        if asset_id:
+            cursor.execute("SELECT name FROM asset WHERE asset_id = %s", (asset_id,))
+            asset_name = cursor.fetchone()[0]
+            description = f"{asset_name}: {description}"
+
+        # Priority distribution
+        if is_old_high_priority:
+            priority = 'high'
+            # Created 72 hours ago (beyond escalation threshold)
+            created_at = base_time - timedelta(hours=72)
+        else:
+            priority = random.choices(['low', 'medium', 'high'], weights=[0.3, 0.5, 0.2])[0]
+            # Vary creation time based on status
+            if target_status == 'closed':
+                created_at = base_time - timedelta(days=random.randint(10, 60))
+            elif target_status == 'resolved':
+                created_at = base_time - timedelta(days=random.randint(2, 10))
+            elif target_status == 'in_progress':
+                created_at = base_time - timedelta(days=random.randint(1, 5))
+            elif target_status == 'assigned':
+                created_at = base_time - timedelta(hours=random.randint(6, 48))
+            elif target_status == 'reopened':
+                created_at = base_time - timedelta(days=random.randint(5, 15))
+            else:  # registered
+                created_at = base_time - timedelta(hours=random.randint(1, 12))
+
+        # Manually insert with triggers disabled temporarily would be complex
+        # Instead, use a different approach: insert as registered, then update
+        cursor.execute(
+            """INSERT INTO complaint
+               (reporter_id, room_id, asset_id, category_id, description, priority, status, created_at, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (reporter_id, room_id, asset_id, category_id, description, priority, 'registered', created_at, created_at)
+        )
+        complaint_id = cursor.lastrowid
+
+        # Build lifecycle based on target status
+        if target_status != 'registered':
+            # Assign to staff
+            staff_id = random.choice(staff_ids)
+            assigned_at = created_at + timedelta(hours=random.randint(1, 6))
+            cursor.execute(
+                """INSERT INTO assignment (complaint_id, staff_id, assigned_by, assigned_at, remarks, is_active)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (complaint_id, staff_id, admin_id, assigned_at, 'Assigned to maintenance staff', True)
+            )
+
+            # Update to assigned (bypass trigger by direct update with caution - for seed only)
+            cursor.execute(
+                "UPDATE complaint SET status = 'assigned', updated_at = %s WHERE complaint_id = %s",
+                (assigned_at, complaint_id)
+            )
+            cursor.execute(
+                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (complaint_id, 'registered', 'assigned', admin_id, assigned_at, 'Assigned to staff')
+            )
+
+        if target_status in ('in_progress', 'resolved', 'closed', 'reopened'):
+            # Move to in_progress
+            in_progress_at = assigned_at + timedelta(hours=random.randint(2, 12))
+            cursor.execute(
+                "UPDATE complaint SET status = 'in_progress', updated_at = %s WHERE complaint_id = %s",
+                (in_progress_at, complaint_id)
+            )
+            cursor.execute(
+                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (complaint_id, 'assigned', 'in_progress', staff_id, in_progress_at, 'Work started')
+            )
+
+        if target_status in ('resolved', 'closed', 'reopened'):
+            # Move to resolved
+            resolved_at = in_progress_at + timedelta(hours=random.randint(4, 48))
+            cursor.execute(
+                "UPDATE complaint SET status = 'resolved', updated_at = %s WHERE complaint_id = %s",
+                (resolved_at, complaint_id)
+            )
+            cursor.execute(
+                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (complaint_id, 'in_progress', 'resolved', staff_id, resolved_at, 'Issue fixed')
+            )
+
+        if has_feedback:
+            # Add feedback
+            feedback_at = resolved_at + timedelta(hours=random.randint(1, 24))
+            rating = random.randint(3, 5) if is_closed else random.randint(1, 3)
+            comment = "Issue resolved satisfactorily" if is_closed else "Issue not fully resolved"
+
+            cursor.execute(
+                """INSERT INTO feedback (complaint_id, rating, comment, given_at)
+                   VALUES (%s, %s, %s, %s)""",
+                (complaint_id, rating, comment, feedback_at)
+            )
+
+            if is_closed:
+                # Close complaint
+                cursor.execute(
+                    "UPDATE complaint SET status = 'closed', closed_at = %s, updated_at = %s WHERE complaint_id = %s",
+                    (feedback_at, feedback_at, complaint_id)
+                )
+                cursor.execute(
+                    """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
+                       VALUES (%s, %s, %s, %s, %s, %s)""",
+                    (complaint_id, 'resolved', 'closed', reporter_id, feedback_at, 'Feedback accepted')
+                )
+            else:
+                # Reopen complaint
+                cursor.execute(
+                    "UPDATE complaint SET status = 'reopened', updated_at = %s WHERE complaint_id = %s",
+                    (feedback_at, complaint_id)
+                )
+                cursor.execute(
+                    """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
+                       VALUES (%s, %s, %s, %s, %s, %s)""",
+                    (complaint_id, 'resolved', 'reopened', reporter_id, feedback_at, 'Feedback rejected, needs rework')
+                )
+
+        # Create some recurring faults (same asset, multiple complaints)
+        if i < 10 and asset_id and random.random() < 0.5:
+            # Create 2 more complaints for same asset
+            for j in range(2):
+                days_offset = random.randint(10, 30) * (j + 1)
+                recur_created_at = created_at - timedelta(days=days_offset)
+                recur_reporter_id = random.choice(student_ids + faculty_ids)
+
+                cursor.execute(
+                    """INSERT INTO complaint
+                       (reporter_id, room_id, asset_id, category_id, description, priority, status, created_at, updated_at, closed_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (recur_reporter_id, room_id, asset_id, category_id, description + f" (recurrence {j+1})",
+                     priority, 'closed', recur_created_at, recur_created_at + timedelta(days=2),
+                     recur_created_at + timedelta(days=2))
+                )
+
+    print(f"Created complaints with varied lifecycle states.")
+
+def main():
+    """Main seed function"""
+    print("=" * 60)
+    print("Smart Campus Complaint Management System - Database Seed")
+    print("=" * 60)
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        # Clear existing data
+        clear_data(cursor)
+
+        # Seed data in order
+        buildings, rooms = seed_buildings_floors_rooms(cursor)
+        users, roles = seed_users(cursor)
+        seed_faculty_and_update_rooms(cursor, users, roles, rooms)
+        seed_assets(cursor)
+        seed_complaints(cursor, users, roles)
+
+        # Commit all changes
+        conn.commit()
+
+        print("\n" + "=" * 60)
+        print("Database seeding completed successfully!")
+        print("=" * 60)
+        print("\nDemo Credentials (all passwords: password123):")
+        print("-" * 60)
+        print("Admin:       admin@rvce.edu.in / password123")
+        print("Authority:   hod.cse@rvce.edu.in / password123")
+        print("Staff:       ramesh.m@rvce.edu.in / password123")
+        print("Faculty:     priya.sharma@rvce.edu.in / password123")
+        print("Student:     rahul.k@rvce.edu.in / password123")
+        print("=" * 60)
+
+    except mysql.connector.Error as err:
+        print(f"Database error: {err}")
+        conn.rollback()
+    except Exception as e:
+        print(f"Error: {e}")
+        conn.rollback()
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+if __name__ == '__main__':
+    main()

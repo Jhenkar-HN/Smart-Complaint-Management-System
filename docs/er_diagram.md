@@ -1,0 +1,334 @@
+# Entity-Relationship (ER) Diagram
+
+## Smart Campus Resource & Complaint Management System
+
+### ER Diagram (Mermaid Syntax)
+
+```mermaid
+erDiagram
+    BUILDING ||--o{ FLOOR : contains
+    FLOOR ||--o{ ROOM : contains
+    ROOM ||--o{ ASSET : contains
+    ROOM }o--|| USERS : "has_incharge"
+    
+    ROLE ||--o{ USERS : has
+    USERS ||--o{ COMPLAINT : reports
+    USERS ||--o{ ASSIGNMENT : "assigned_to"
+    USERS ||--o{ ASSIGNMENT : "assigned_by"
+    USERS ||--o{ STATUS_HISTORY : changes
+    USERS ||--o{ FACULTY : "is_a"
+    USERS ||--o{ DEVICE_TOKEN : owns
+    
+    FACULTY }o--|| ROOM : "seated_in"
+    
+    ROOM ||--o{ COMPLAINT : "located_in"
+    ASSET ||--o{ COMPLAINT : "relates_to"
+    COMPLAINT_CATEGORY ||--o{ COMPLAINT : categorizes
+    
+    COMPLAINT ||--o{ ASSIGNMENT : "has"
+    COMPLAINT ||--o{ STATUS_HISTORY : tracks
+    COMPLAINT ||--|| FEEDBACK : receives
+    COMPLAINT ||--o{ ESCALATION_LOG : escalates
+    
+    ESCALATION_POLICY ||--o{ COMPLAINT : "governs"
+    
+    BUILDING {
+        int building_id PK
+        string name UK
+        int total_floors
+        boolean has_lift
+    }
+    
+    FLOOR {
+        int floor_id PK
+        int building_id FK
+        int floor_no
+    }
+    
+    ROOM {
+        int room_id PK
+        int floor_id FK
+        string room_no
+        string name
+        enum type
+        int capacity
+        int incharge_id FK
+    }
+    
+    ASSET {
+        int asset_id PK
+        int room_id FK
+        string name
+        enum category
+        date installation_date
+        enum working_status
+    }
+    
+    ROLE {
+        int role_id PK
+        string role_name UK
+    }
+    
+    USERS {
+        int user_id PK
+        string name
+        string email UK
+        string identifier UK
+        string password_hash
+        int role_id FK
+        enum status
+    }
+    
+    FACULTY {
+        int user_id PK_FK
+        string designation
+        int staffroom_id FK
+    }
+    
+    DEVICE_TOKEN {
+        int token_id PK
+        int user_id FK
+        string token
+        enum platform
+    }
+    
+    COMPLAINT_CATEGORY {
+        int category_id PK
+        string name UK
+    }
+    
+    COMPLAINT {
+        int complaint_id PK
+        int reporter_id FK
+        int room_id FK
+        int asset_id FK
+        int category_id FK
+        text description
+        enum priority
+        enum status
+        int escalation_level
+        datetime created_at
+        datetime updated_at
+        datetime closed_at
+    }
+    
+    ASSIGNMENT {
+        int assignment_id PK
+        int complaint_id FK
+        int staff_id FK
+        int assigned_by FK
+        datetime assigned_at
+        text remarks
+        boolean is_active
+    }
+    
+    STATUS_HISTORY {
+        int history_id PK
+        int complaint_id FK
+        string old_status
+        string new_status
+        int changed_by FK
+        datetime changed_at
+        text remarks
+    }
+    
+    FEEDBACK {
+        int feedback_id PK
+        int complaint_id FK_UK
+        int rating
+        text comment
+        datetime given_at
+    }
+    
+    ESCALATION_POLICY {
+        enum priority PK
+        int max_hours
+    }
+    
+    ESCALATION_LOG {
+        int escalation_id PK
+        int complaint_id FK
+        int level
+        datetime escalated_at
+        int escalated_to FK
+    }
+    
+    AUDIT_LOG {
+        int audit_id PK
+        int user_id FK
+        string action
+        string entity
+        int entity_id
+        datetime at
+    }
+```
+
+## Entity Descriptions
+
+### Core Entities
+
+#### BUILDING
+Campus buildings containing floors and rooms.
+- **Attributes**: building_id (PK), name (unique), total_floors, has_lift
+- **Relationships**: Contains multiple floors
+
+#### FLOOR
+Individual floors within buildings.
+- **Attributes**: floor_id (PK), building_id (FK), floor_no
+- **Relationships**: Belongs to one building, contains multiple rooms
+- **Constraint**: UNIQUE(building_id, floor_no)
+
+#### ROOM
+Physical rooms (labs, classrooms, staff rooms, washrooms, lifts, staircases).
+- **Attributes**: room_id (PK), floor_id (FK), room_no, name, type, capacity, incharge_id (FK to users)
+- **Relationships**: Located on one floor, contains multiple assets, optionally has one faculty in-charge
+- **Constraint**: UNIQUE(floor_id, room_no)
+
+#### ASSET
+Equipment and fixtures within rooms.
+- **Attributes**: asset_id (PK), room_id (FK), name, category, installation_date, working_status
+- **Relationships**: Located in one room, can have multiple complaints
+- **Categories**: electrical, network, furniture, equipment, plumbing
+
+### User & Role Entities
+
+#### ROLE
+Fixed user roles in the system.
+- **Attributes**: role_id (PK), role_name (unique)
+- **Values**: student, faculty, maintenance_staff, authority, admin
+
+#### USERS
+System users with authentication credentials.
+- **Attributes**: user_id (PK), name, email (unique), identifier (unique USN/Employee ID), password_hash, role_id (FK), status
+- **Relationships**: Has one role, can report complaints, be assigned complaints, change statuses
+
+#### FACULTY
+Specialization of users for faculty members.
+- **Attributes**: user_id (PK, FK to users), designation, staffroom_id (FK to room)
+- **Relationships**: Is-a relationship with users, optionally seated in one staff room
+- **Note**: Separate table maintains 1NF (faculty-specific attributes)
+
+#### DEVICE_TOKEN
+FCM tokens for push notifications (multi-device support).
+- **Attributes**: token_id (PK), user_id (FK), token, platform
+- **Relationships**: Belongs to one user
+- **Note**: Separate table maintains 1NF (one user can have multiple devices)
+
+### Complaint Management Entities
+
+#### COMPLAINT_CATEGORY
+Fixed complaint categories.
+- **Attributes**: category_id (PK), name (unique)
+- **Values**: electrical, network, furniture, cleaning, plumbing, equipment
+
+#### COMPLAINT
+Core entity tracking facility issues.
+- **Attributes**: complaint_id (PK), reporter_id (FK), room_id (FK), asset_id (FK, nullable), category_id (FK), description, priority, status, escalation_level, timestamps
+- **Relationships**: Reported by one user, located in one room, optionally relates to one asset, has one category
+- **Lifecycle States**: registered → assigned → in_progress → resolved → closed/reopened
+
+#### ASSIGNMENT
+Tracks complaint assignments to maintenance staff (supports reassignment history).
+- **Attributes**: assignment_id (PK), complaint_id (FK), staff_id (FK), assigned_by (FK), assigned_at, remarks, is_active
+- **Relationships**: One complaint assigned to one staff member at a time
+- **Note**: is_active flag tracks current assignment; history preserved
+
+#### STATUS_HISTORY
+Audit trail of complaint status changes.
+- **Attributes**: history_id (PK), complaint_id (FK), old_status, new_status, changed_by (FK), changed_at, remarks
+- **Relationships**: Tracks one complaint's status changes, performed by users
+
+#### FEEDBACK
+Reporter's feedback on resolved complaints.
+- **Attributes**: feedback_id (PK), complaint_id (FK, unique), rating (1-5), comment, given_at
+- **Relationships**: One-to-one with complaint
+- **Note**: Separate table maintains 3NF (feedback is optional and comes after resolution)
+
+#### ESCALATION_POLICY
+Configurable time limits for complaint escalation by priority.
+- **Attributes**: priority (PK), max_hours
+- **Relationships**: Governs complaints of that priority
+
+#### ESCALATION_LOG
+History of complaint escalations to authority.
+- **Attributes**: escalation_id (PK), complaint_id (FK), level, escalated_at, escalated_to (FK)
+- **Relationships**: One complaint can be escalated multiple times (levels)
+
+#### AUDIT_LOG
+System-wide audit trail.
+- **Attributes**: audit_id (PK), user_id (FK), action, entity, entity_id, at
+- **Relationships**: Tracks all significant user actions
+
+## Key Relationships
+
+### One-to-Many
+- BUILDING → FLOOR
+- FLOOR → ROOM
+- ROOM → ASSET
+- USERS → COMPLAINT (reporter)
+- USERS → ASSIGNMENT (assignee)
+- COMPLAINT → ASSIGNMENT
+- COMPLAINT → STATUS_HISTORY
+- COMPLAINT → ESCALATION_LOG
+
+### One-to-One
+- USERS ← FACULTY (specialization)
+- COMPLAINT ← FEEDBACK
+
+### Many-to-One
+- USERS → ROLE
+- COMPLAINT → COMPLAINT_CATEGORY
+- COMPLAINT → ROOM
+- COMPLAINT → ASSET (optional)
+- ROOM → USERS (incharge, optional)
+- FACULTY → ROOM (staffroom, optional)
+
+## Cardinality Notation
+
+- `||--o{` : One-to-many (mandatory to optional many)
+- `}o--||` : Many-to-one (optional many to mandatory one)
+- `||--||` : One-to-one (mandatory both sides)
+
+## Business Rules Enforced
+
+1. **Complaint Lifecycle**: Status transitions validated by trigger (registered → assigned → in_progress → resolved → closed/reopened)
+2. **Asset-Room Consistency**: Asset must belong to the specified room (trigger validation)
+3. **Assignment Validity**: Only active maintenance_staff can be assigned (procedure validation)
+4. **Feedback Timing**: Feedback only allowed on resolved complaints
+5. **Escalation**: Automatic escalation based on priority and age (event scheduler)
+6. **Asset Status Sync**: Asset marked faulty on complaint creation, restored when all complaints closed
+7. **Single Active Assignment**: is_active flag ensures only one active assignment per complaint
+
+## Constraints Summary
+
+### Primary Keys (PK)
+All entities have surrogate integer primary keys for efficiency.
+
+### Foreign Keys (FK)
+All relationships enforced with foreign key constraints.
+
+### Unique Constraints (UK)
+- building.name
+- role.role_name
+- users.email, users.identifier
+- complaint_category.name
+- (building_id, floor_no) in floor
+- (floor_id, room_no) in room
+- complaint_id in feedback
+- (user_id, token) in device_token
+
+### Check Constraints
+- building.total_floors > 0
+- floor.floor_no >= 0
+- room.capacity > 0 (if not null)
+- feedback.rating BETWEEN 1 AND 5
+- escalation_policy.max_hours > 0
+
+### ON DELETE Rules
+- CASCADE: floor → room, room → asset, complaint → assignment/history/feedback
+- SET NULL: room.incharge_id, faculty.staffroom_id, complaint.asset_id
+- RESTRICT: role → users, room/asset → complaint (prevents deletion of referenced data)
+
+---
+
+This ER model supports a complete complaint management lifecycle with full audit trail, automatic escalation, role-based access, and extensibility for future requirements.

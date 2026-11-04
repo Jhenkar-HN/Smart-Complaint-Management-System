@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.coverage
+htmlcov/
+
+# FastAPI
+app.log
+*.log
+
+# Environment
+.env
+.env.local
+
+# Database
+*.sql~
+*.db
+*.sqlite
+
+# Uploads
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# NLP Models
+backend/nlp/models/*.pkl
+backend/nlp/models/*.joblib
+
+# Flutter
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/.pub-cache/
+mobile/.pub/
+mobile/ios/Flutter/.last_build_id
+mobile/android/.gradle/
+mobile/android/app/*.iml
+mobile/android/local.properties
+mobile/android/key.properties
+
+# IDE
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Firebase (optional)
+firebase_credentials.json
+google-services.json
+GoogleService-Info.plist

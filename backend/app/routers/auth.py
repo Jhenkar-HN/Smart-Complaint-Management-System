@@ -1,0 +1,190 @@
+"""
+Authentication router: login, register, token management
+"""
+
+from fastapi import APIRouter, HTTPException, status, Depends
+from datetime import timedelta
+import logging
+
+from app.schemas import UserRegister, UserLogin, TokenResponse, DeviceTokenCreate, MessageResponse
+from app.security import hash_password, verify_password, create_access_token
+from app.db import get_mysql_connection
+from app.deps import get_current_active_user
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.post("/register", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+def register(user_data: UserRegister):
+    """Register a new user"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        # Check if email or identifier already exists
+        cursor.execute(
+            "SELECT user_id FROM users WHERE email = %s OR identifier = %s",
+            (user_data.email, user_data.identifier)
+        )
+        if cursor.fetchone():
+            cursor.close()
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email or identifier already registered"
+            )
+
+        # Get role_id
+        cursor.execute("SELECT role_id FROM role WHERE role_name = %s", (user_data.role.value,))
+        role_row = cursor.fetchone()
+        if not role_row:
+            cursor.close()
+            conn.close()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid role"
+            )
+
+        # Hash password
+        password_hash = hash_password(user_data.password)
+
+        # Insert user
+        cursor.execute(
+            """INSERT INTO users (name, email, identifier, password_hash, role_id, status)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (user_data.name, user_data.email, user_data.identifier, password_hash, role_row["role_id"], "active")
+        )
+        conn.commit()
+
+        cursor.close()
+        conn.close()
+
+        logger.info(f"New user registered: {user_data.email}")
+        return MessageResponse(message="User registered successfully")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Registration error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error during registration"
+        )
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(credentials: UserLogin):
+    """Login and receive JWT token"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        # Fetch user
+        cursor.execute(
+            """SELECT u.user_id, u.name, u.email, u.identifier, u.password_hash, u.status, r.role_name as role
+               FROM users u
+               JOIN role r ON u.role_id = r.role_id
+               WHERE u.email = %s""",
+            (credentials.email,)
+        )
+        user = cursor.fetchone()
+
+        cursor.close()
+        conn.close()
+
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect email or password"
+            )
+
+        # Verify password
+        if not verify_password(credentials.password, user["password_hash"]):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect email or password"
+            )
+
+        # Check if user is active
+        if user["status"] != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is inactive"
+            )
+
+        # Create access token
+        token_data = {
+            "user_id": user["user_id"],
+            "email": user["email"],
+            "role": user["role"],
+            "identifier": user["identifier"],
+            "name": user["name"]
+        }
+        access_token = create_access_token(
+            data=token_data,
+            expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        )
+
+        logger.info(f"User logged in: {user['email']}")
+
+        return TokenResponse(
+            access_token=access_token,
+            token_type="bearer",
+            user={
+                "user_id": user["user_id"],
+                "name": user["name"],
+                "email": user["email"],
+                "identifier": user["identifier"],
+                "role": user["role"]
+            }
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Login error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error during login"
+        )
+
+
+@router.get("/me")
+def get_current_user_info(current_user: dict = Depends(get_current_active_user)):
+    """Get current user information"""
+    return current_user
+
+
+@router.post("/device-token", response_model=MessageResponse)
+def register_device_token(
+    token_data: DeviceTokenCreate,
+    current_user: dict = Depends(get_current_active_user)
+):
+    """Register or update device token for push notifications"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor()
+
+        # Insert or update device token
+        cursor.execute(
+            """INSERT INTO device_token (user_id, token, platform, updated_at)
+               VALUES (%s, %s, %s, NOW())
+               ON DUPLICATE KEY UPDATE updated_at = NOW()""",
+            (current_user["user_id"], token_data.token, token_data.platform)
+        )
+        conn.commit()
+
+        cursor.close()
+        conn.close()
+
+        return MessageResponse(message="Device token registered successfully")
+
+    except Exception as e:
+        logger.error(f"Error registering device token: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error registering device token"
+        )

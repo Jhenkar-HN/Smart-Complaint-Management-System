@@ -1,0 +1,479 @@
+# Smart Campus Resource & Complaint Management System
+
+**CD252IA - Database Management Systems Course Project**  
+**RV College of Engineering - CSE Department**
+
+A comprehensive mobile-first complaint management system for campus facilities with robust database design, SQL/NoSQL integration, NLP-powered suggestions, and real-time notifications.
+
+---
+
+## 📋 Project Overview
+
+### Features
+- **Role-Based Access Control**: Student, Faculty, Maintenance Staff, Authority (HOD), Admin
+- **Complete Complaint Lifecycle**: Register → Assign → In Progress → Resolved → Feedback → Closed/Reopened
+- **Automatic Escalation**: MySQL Event Scheduler escalates overdue complaints to authority
+- **NLP Suggestions**: AI-powered category, priority, room, and asset detection
+- **Photo Uploads**: Report and completion photos with MongoDB metadata storage
+- **Real-Time Analytics**: Dashboard with charts for building stats, staff workload, recurring faults
+- **Push Notifications**: Firebase Cloud Messaging integration (optional)
+- **Audit Trail**: Complete history tracking in MySQL + activity logs in MongoDB
+
+### Tech Stack
+- **Mobile**: Flutter (Android) with Provider/Riverpod state management
+- **Backend**: Python 3.11+, FastAPI, Uvicorn
+- **MySQL 8.0**: System of record (3NF schema, triggers, procedures, events, views)
+- **MongoDB**: Activity logs, attachments, notifications, NLP results
+- **NLP**: scikit-learn (TF-IDF + Logistic Regression), rapidfuzz
+- **Authentication**: JWT with bcrypt password hashing
+- **Security**: Parameterized queries, input validation, rate limiting, least-privilege DB accounts
+
+---
+
+## 🗄️ Database Design
+
+### ER Model & Normalization
+- **ER Diagram**: See `docs/er_diagram.md`
+- **3NF Decomposition**: See `docs/normalization.md`
+- **Schema**: `sql/schema.sql` with 20+ tables in 3NF with full referential integrity
+
+### SQL Features Demonstrated
+✅ **DDL**: Tables with PKs, FKs, UNIQUEs, CHECKs, ENUMs, ON DELETE rules  
+✅ **Triggers**: 6 triggers (status validation, audit trail, asset status sync)  
+✅ **Stored Procedures**: 4 procedures with transactions and error handling  
+✅ **Events**: MySQL Event Scheduler for automatic escalation  
+✅ **Views**: 7 views for analytics and reporting  
+✅ **Indexes**: 15+ indexes with EXPLAIN analysis  
+✅ **Transactions**: ACID compliance with rollback on error  
+✅ **Security**: Least-privilege user accounts (app_user, migration_admin, readonly_user)
+
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Python 3.11+
+- MySQL 8.0
+- MongoDB 6.0+
+- Flutter SDK 3.0+ (for mobile app)
+- Git
+
+### Option 1: Docker Setup (Recommended)
+
+```bash
+# Clone repository
+git clone <repo-url>
+cd PROJECT
+
+# Copy environment file
+cp .env.example .env
+
+# Edit .env with your passwords
+nano .env
+
+# Start MySQL and MongoDB
+docker-compose up -d
+
+# Wait for databases to be ready (check with docker-compose logs)
+
+# Install Python dependencies
+cd backend
+pip install -r requirements.txt
+
+# Run database schema and seed
+mysql -h localhost -u root -p < ../sql/schema.sql
+mysql -h localhost -u root -p < ../sql/triggers.sql
+mysql -h localhost -u root -p < ../sql/procedures.sql
+mysql -h localhost -u root -p < ../sql/events.sql
+mysql -h localhost -u root -p < ../sql/views.sql
+mysql -h localhost -u root -p < ../sql/indexes.sql
+mysql -h localhost -u root -p < ../sql/security.sql
+
+# Run seed script
+cd ../sql
+python seed.py
+
+# Train NLP model
+cd ../backend
+python -m nlp.train
+
+# Start API
+python -m app.main
+```
+
+API runs at: http://localhost:8000  
+API Docs: http://localhost:8000/docs
+
+### Option 2: Local Installation (No Docker)
+
+#### MySQL Setup
+```bash
+# Install MySQL 8.0
+# Start MySQL service
+sudo systemctl start mysql  # Linux
+# or
+net start MySQL80  # Windows
+
+# Create database and user
+mysql -u root -p
+```
+
+```sql
+CREATE DATABASE campus_complaint_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'app_user'@'localhost' IDENTIFIED BY 'your_password';
+-- Run sql/security.sql for complete setup
+```
+
+```bash
+# Load schema
+mysql -u root -p campus_complaint_db < sql/schema.sql
+mysql -u root -p campus_complaint_db < sql/triggers.sql
+mysql -u root -p campus_complaint_db < sql/procedures.sql
+mysql -u root -p campus_complaint_db < sql/events.sql
+mysql -u root -p campus_complaint_db < sql/views.sql
+mysql -u root -p campus_complaint_db < sql/indexes.sql
+
+# Enable Event Scheduler
+mysql -u root -p -e "SET GLOBAL event_scheduler = ON;"
+```
+
+#### MongoDB Setup
+```bash
+# Install MongoDB 6.0+
+# Start MongoDB
+sudo systemctl start mongod  # Linux
+# or
+net start MongoDB  # Windows
+```
+
+#### Python Backend
+```bash
+cd backend
+
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate  # Linux/Mac
+# or
+venv\Scripts\activate  # Windows
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Configure .env
+cp ../.env.example ../.env
+# Edit .env with your settings
+
+# Seed database
+cd ../sql
+python seed.py
+
+# Train NLP model
+cd ../backend
+python -m nlp.train
+
+# Start API
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+#### Flutter App
+```bash
+cd mobile
+
+# Install dependencies
+flutter pub get
+
+# Update API base URL in lib/config.dart
+# For Android emulator: http://10.0.2.2:8000
+# For physical device: http://<your-ip>:8000
+
+# Run app
+flutter run
+
+# Or build APK
+flutter build apk --release
+```
+
+---
+
+## 🔐 Demo Credentials
+
+**All passwords**: `password123`
+
+| Role | Email | Identifier | Access |
+|------|-------|------------|--------|
+| **Admin** | admin@rvce.edu.in | ADMIN001 | Full system access, user management |
+| **Authority (HOD)** | hod.cse@rvce.edu.in | EMP-HOD-001 | View all, escalations, reassign, priority |
+| **Maintenance Staff** | ramesh.m@rvce.edu.in | EMP-M-001 | View assigned, update status, photos |
+| **Faculty** | priya.sharma@rvce.edu.in | EMP-F-001 | Create complaints, view lab complaints |
+| **Student** | rahul.k@rvce.edu.in | 1RV21CS001 | Create complaints, give feedback |
+
+---
+
+## 🧪 Testing & Demonstration
+
+### Manual Escalation (Demo)
+```bash
+# Trigger escalation check on demand
+curl -X POST http://localhost:8000/analytics/run-escalation-check \
+  -H "Authorization: Bearer <authority_token>"
+
+# Or via MySQL
+mysql -u root -p campus_complaint_db -e "CALL run_escalation_check();"
+```
+
+### Demo Query Script
+```bash
+# Run comprehensive demo queries
+mysql -u root -p campus_complaint_db < sql/demo_queries.sql
+```
+
+### Run Tests
+```bash
+cd tests
+pytest -v test_api.py
+pytest -v test_database.py
+pytest -v test_nlp.py
+```
+
+### Viva Demonstration Script
+
+1. **Show Database Schema**
+   ```sql
+   SHOW TABLES;
+   DESCRIBE complaint;
+   SELECT * FROM building;
+   ```
+
+2. **Demonstrate 3NF**
+   - Walk through `docs/normalization.md`
+   - Show functional dependencies
+   - Explain decomposition steps
+
+3. **Trigger Demo - Invalid Transition**
+   ```sql
+   -- Try invalid status transition (registered -> resolved)
+   UPDATE complaint SET status = 'resolved' WHERE complaint_id = 1;
+   -- Should fail with error
+   ```
+
+4. **Procedure Demo - Assignment with Rollback**
+   ```sql
+   -- Try assigning to non-maintenance user (should rollback)
+   CALL assign_complaint(1, <student_user_id>, 1, 'Test');
+   -- Verify no changes made
+   ```
+
+5. **View Demo**
+   ```sql
+   SELECT * FROM open_complaints_by_building;
+   SELECT * FROM staff_workload;
+   SELECT * FROM recurring_faults_per_asset;
+   ```
+
+6. **Escalation Demo**
+   ```sql
+   CALL run_escalation_check();
+   SELECT * FROM escalation_log ORDER BY escalated_at DESC LIMIT 5;
+   ```
+
+7. **Analytics via API**
+   - Open http://localhost:8000/docs
+   - Login as authority
+   - Test `/analytics/stats`, `/analytics/buildings`, `/analytics/staff-workload`
+
+8. **Mobile App Demo**
+   - Login as student → Create complaint with photo
+   - Login as admin → Assign to staff
+   - Login as staff → Update status → Upload completion photo
+   - Login as student → Give feedback → Accept/Reject
+
+---
+
+## 📁 Project Structure
+
+```
+PROJECT/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI application
+│   │   ├── config.py            # Settings management
+│   │   ├── db.py                # Database connections
+│   │   ├── security.py          # Auth & security utilities
+│   │   ├── deps.py              # Dependency injection
+│   │   ├── schemas.py           # Pydantic models
+│   │   └── routers/
+│   │       ├── auth.py          # Authentication endpoints
+│   │       ├── campus.py        # Buildings/rooms/assets
+│   │       ├── complaints.py    # Complaint CRUD & workflow
+│   │       └── analytics.py     # Reports & statistics
+│   ├── nlp/
+│   │   ├── train.py             # NLP model training
+│   │   └── predict.py           # Inference & fuzzy matching
+│   ├── uploads/                 # Photo storage
+│   └── requirements.txt
+├── sql/
+│   ├── schema.sql               # DDL with 3NF tables
+│   ├── triggers.sql             # 6 triggers
+│   ├── procedures.sql           # 4 stored procedures
+│   ├── events.sql               # Escalation event
+│   ├── views.sql                # 7 analytics views
+│   ├── indexes.sql              # Performance indexes
+│   ├── security.sql             # User accounts & grants
+│   ├── seed.py                  # Idempotent seed script
+│   └── demo_queries.sql         # Viva demonstration queries
+├── mobile/                      # Flutter application
+├── data/
+│   └── complaints_labelled.csv  # NLP training data (200+ examples)
+├── docs/
+│   ├── er_diagram.md            # ER diagram with Mermaid
+│   ├── normalization.md         # 1NF → 2NF → 3NF steps
+│   ├── architecture.md          # System architecture
+│   ├── lifecycle.md             # Complaint state diagram
+│   └── test_report.md           # Test results summary
+├── tests/
+│   ├── test_api.py              # FastAPI endpoint tests
+│   ├── test_database.py         # SQL procedure/trigger tests
+│   └── test_nlp.py              # NLP accuracy tests
+├── docker-compose.yml           # MySQL + MongoDB
+├── .env.example                 # Environment template
+└── README.md                    # This file
+```
+
+---
+
+## 🔒 Security Features
+
+1. **Authentication**: JWT tokens with bcrypt password hashing
+2. **Authorization**: Role-based access control on every endpoint
+3. **SQL Injection Prevention**: Parameterized queries only, no f-strings
+4. **Input Validation**: Pydantic schemas with field validators
+5. **File Upload Security**: Type/size validation, MIME checking, random filenames
+6. **Database Security**: Least-privilege accounts (app_user has minimal GRANTs)
+7. **Rate Limiting**: Login endpoint rate-limited to 5/minute
+8. **Audit Trail**: All actions logged in audit_log + MongoDB activity_logs
+
+---
+
+## 📊 Analytics & Reporting
+
+### Available Reports
+- Complaint statistics by status, priority, category
+- Open complaints per building with priority breakdown
+- Average resolution time by building and category
+- Staff workload (active, resolved, closed complaints per staff)
+- Recurring faults (assets with 3+ complaints)
+- Escalated complaints list
+- Feedback ratings analysis
+
+### Access
+- **API**: `/analytics/*` endpoints (admin/authority only)
+- **Mobile**: Dashboard screen with fl_chart visualizations
+
+---
+
+## 🤖 NLP Extension
+
+### Features
+1. **Category Classification**: TF-IDF + Logistic Regression
+2. **Priority Detection**: Keyword-based urgency detection
+3. **Room/Asset Detection**: Fuzzy string matching with rapidfuzz
+
+### Training
+```bash
+cd backend
+python -m nlp.train
+```
+
+### Evaluation
+- Training data: 200+ labelled complaints
+- Test split: 80/20
+- Metrics: Accuracy, precision, recall, F1-score per category
+- See `nlp/evaluate.py` for confusion matrix
+
+### Usage
+- **API**: `POST /nlp/suggest` with complaint text
+- **Mobile**: "Suggest" button on complaint form
+
+---
+
+## 🔔 Notifications
+
+### Implementation
+Two notification strategies:
+
+1. **FirebaseNotifier** (production): Requires `firebase_credentials_path` in .env
+2. **LogNotifier** (development): Logs to MongoDB + console
+
+### Setup Firebase (Optional)
+1. Create Firebase project at https://console.firebase.google.com
+2. Download service account JSON
+3. Set `FIREBASE_CREDENTIALS_PATH` in .env
+4. Add Firebase to Flutter app (google-services.json)
+
+### Notification Triggers
+- Complaint assigned → Staff
+- Status changed → Reporter
+- Escalated → Authority
+- Feedback given → Staff
+
+---
+
+## 🐛 Troubleshooting
+
+### MySQL Event Scheduler Not Running
+```sql
+SET GLOBAL event_scheduler = ON;
+SHOW VARIABLES LIKE 'event_scheduler';
+```
+
+### MongoDB Connection Failed
+- Check if MongoDB is running: `systemctl status mongod`
+- API continues working without MongoDB (logs warnings)
+
+### Flutter Build Issues
+```bash
+flutter clean
+flutter pub get
+flutter build apk
+```
+
+### API CORS Errors
+- Add your frontend URL to `CORS_ORIGINS` in .env
+- For mobile: Add emulator IP (10.0.2.2) and device IP
+
+---
+
+## 📝 Assumptions
+
+1. **Campus Structure**: 3 buildings (Lab, Classroom, Staff Room) with realistic room/asset counts
+2. **Escalation Policy**: High=48h, Medium=96h, Low=168h (configurable in escalation_policy table)
+3. **Photo Storage**: Local filesystem (uploads/ directory); production should use cloud storage
+4. **NLP Training Data**: Synthetic but realistic (200+ examples); real data will improve accuracy
+5. **Roles**: Fixed 5 roles; extensible by adding to role table
+6. **FCM**: Optional; system works fully without Firebase
+
+---
+
+## 👥 Team
+
+**Course**: CD252IA - Database Management Systems  
+**Institution**: RV College of Engineering  
+**Department**: Computer Science and Engineering
+
+---
+
+## 📄 License
+
+This project is for academic purposes only.
+
+---
+
+## 🙏 Acknowledgments
+
+- RV College of Engineering, CSE Department
+- Faculty supervisors for guidance
+- Open-source community (FastAPI, Flutter, scikit-learn)
+
+---
+
+**For questions or issues, refer to project documentation in `docs/` or contact the team.**
