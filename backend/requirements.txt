@@ -1,41 +1,40 @@
 # FastAPI and server
-fastapi==0.104.1
-uvicorn[standard]==0.24.0
-python-multipart==0.0.6
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
 
 # Database drivers
-SQLAlchemy==2.0.23
-mysql-connector-python==8.2.0
-pymongo==4.6.0
-motor==3.3.2
+SQLAlchemy>=2.0.23
+mysql-connector-python>=8.2.0
+pymongo>=4.6.0
+motor>=3.3.2
 
 # Authentication and security
-PyJWT==2.8.0
-passlib[bcrypt]==1.7.4
-python-jose[cryptography]==3.3.0
+PyJWT>=2.8.0
+passlib[bcrypt]>=1.7.4
+bcrypt<4.1.0
+python-jose[cryptography]>=3.3.0
 
 # Validation
-pydantic==2.5.0
-pydantic-settings==2.1.0
-email-validator==2.1.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+email-validator>=2.1.0
 
 # Utilities
-python-dotenv==1.0.0
-python-dateutil==2.8.2
+python-dotenv>=1.0.0
+python-dateutil>=2.8.2
 
 # Rate limiting
-slowapi==0.1.9
-
-# Firebase (optional)
-firebase-admin==6.3.0
+slowapi>=0.1.9
 
 # NLP
-scikit-learn==1.3.2
-rapidfuzz==3.5.2
-joblib==1.3.2
-numpy==1.26.2
+scikit-learn>=1.5.0
+rapidfuzz>=3.5.2
+joblib>=1.3.2
+numpy>=1.26.0
+pandas>=2.0.0
 
 # Testing
-pytest==7.4.3
-pytest-asyncio==0.21.1
-httpx==0.25.2
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+httpx>=0.25.2

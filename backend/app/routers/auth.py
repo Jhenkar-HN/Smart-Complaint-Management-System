@@ -11,6 +11,7 @@ from app.security import hash_password, verify_password, create_access_token
 from app.db import get_mysql_connection
 from app.deps import get_current_active_user
 from app.config import settings
+from app.services.mongo_logging import log_activity
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ def register(user_data: UserRegister):
         conn.close()
 
         logger.info(f"New user registered: {user_data.email}")
+        log_activity(None, "REGISTER", entity="user", details={"email": user_data.email, "role": user_data.role.value})
         return MessageResponse(message="User registered successfully")
 
     except HTTPException:
@@ -129,6 +131,14 @@ def login(credentials: UserLogin):
         )
 
         logger.info(f"User logged in: {user['email']}")
+
+        log_activity(
+            user["user_id"],
+            "LOGIN",
+            entity="user",
+            entity_id=user["user_id"],
+            details={"email": user["email"], "role": user["role"]}
+        )
 
         return TokenResponse(
             access_token=access_token,

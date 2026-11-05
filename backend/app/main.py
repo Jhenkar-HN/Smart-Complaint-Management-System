@@ -15,7 +15,7 @@ from app.db import (
     get_mysql_pool, get_mongodb_client, close_mysql_pool,
     close_mongodb_clients, ensure_mongodb_indexes
 )
-from app.routers import auth, campus, complaints, analytics
+from app.routers import auth, campus, complaints, analytics, nlp, notifications
 
 # Configure logging
 logging.basicConfig(
@@ -71,10 +71,11 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Configure CORS
+# Configure CORS (allow localhost and 127.0.0.1 on any port for Flutter web, plus emulator)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -92,11 +93,19 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
+from fastapi.staticfiles import StaticFiles
+
 # Include routers
 app.include_router(auth.router)
 app.include_router(campus.router)
 app.include_router(complaints.router)
 app.include_router(analytics.router)
+app.include_router(nlp.router)
+app.include_router(notifications.router)
+
+# Mount uploads directory
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 
 @app.get("/")
@@ -133,7 +142,7 @@ def health_check():
     try:
         from app.db import get_mongodb_client
         client = get_mongodb_client()
-        if client:
+        if client is not None:
             client.server_info()
             health_status["mongodb"] = True
     except Exception as e:

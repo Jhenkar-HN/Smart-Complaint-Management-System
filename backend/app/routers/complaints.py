@@ -2,11 +2,12 @@
 Complaints router: create, view, update, assign, feedback
 """
 
-from fastapi import APIRouter, HTTPException, status, Depends, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, status, Depends, UploadFile, File, Form, Request
 from typing import List, Optional
 import logging
 import os
 import uuid
+import json
 from datetime import datetime
 
 from app.schemas import (
@@ -18,17 +19,52 @@ from app.db import get_mysql_connection, get_mongodb_database, ATTACHMENT_METADA
 from app.deps import get_current_active_user, require_admin, require_authority
 from app.security import validate_file_upload, sanitize_filename
 from app.config import settings
+from app.services.mongo_logging import log_activity, log_notification
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/complaints", tags=["Complaints"])
 
 
-def save_upload_file(upload_file: UploadFile, complaint_id: int, kind: str, user_id: int) -> dict:
-    """Save uploaded file and store metadata in MongoDB"""
+LOCAL_ATTACHMENTS_FILE = os.path.join(settings.UPLOAD_DIR, "attachments_metadata.json")
+
+
+def _save_local_attachment(metadata: dict):
     try:
-        # Read file content
-        content = upload_file.file.read()
+        os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+        items = []
+        if os.path.exists(LOCAL_ATTACHMENTS_FILE):
+            with open(LOCAL_ATTACHMENTS_FILE, 'r', encoding='utf-8') as f:
+                items = json.load(f)
+        serializable = {
+            k: str(v) if isinstance(v, datetime) or str(type(v)).find("ObjectId") != -1 else v
+            for k, v in metadata.items()
+        }
+        items.append(serializable)
+        with open(LOCAL_ATTACHMENTS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(items, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Could not persist local attachment index: {e}")
+
+
+def _get_local_attachments(complaint_id: int) -> list:
+    try:
+        if os.path.exists(LOCAL_ATTACHMENTS_FILE):
+            with open(LOCAL_ATTACHMENTS_FILE, 'r', encoding='utf-8') as f:
+                items = json.load(f)
+            return [it for it in items if it.get("complaint_id") == complaint_id]
+    except Exception as e:
+        logger.warning(f"Could not read local attachment index: {e}")
+    return []
+
+
+def save_upload_file(upload_file, complaint_id: int, kind: str, user_id: int) -> dict:
+    """Save uploaded file and store metadata in MongoDB and local fallback"""
+    try:
+        # Read file content safely
+        if hasattr(upload_file, "file") and hasattr(upload_file.file, "seek"):
+            upload_file.file.seek(0)
+        content = upload_file.file.read() if hasattr(upload_file, "file") else upload_file.read()
 
         # Validate file
         is_valid, error_msg = validate_file_upload(upload_file.filename, content)
@@ -36,7 +72,7 @@ def save_upload_file(upload_file: UploadFile, complaint_id: int, kind: str, user
             raise ValueError(error_msg)
 
         # Generate unique filename
-        ext = upload_file.filename.rsplit('.', 1)[1].lower()
+        ext = upload_file.filename.rsplit('.', 1)[1].lower() if '.' in upload_file.filename else 'jpg'
         unique_filename = f"{uuid.uuid4().hex}.{ext}"
 
         # Ensure upload directory exists
@@ -48,21 +84,27 @@ def save_upload_file(upload_file: UploadFile, complaint_id: int, kind: str, user
             f.write(content)
 
         # Store metadata in MongoDB
+        content_type = getattr(upload_file, "content_type", None) or "image/jpeg"
         metadata = {
             "complaint_id": complaint_id,
             "kind": kind,  # 'report' or 'completion'
             "filename": unique_filename,
             "original_name": sanitize_filename(upload_file.filename),
             "size": len(content),
-            "mime": upload_file.content_type,
+            "mime": content_type,
             "storage_path": file_path,
             "uploaded_by": user_id,
             "ts": datetime.utcnow()
         }
 
         db = get_mongodb_database()
-        if db:
-            db[ATTACHMENT_METADATA].insert_one(metadata)
+        if db is not None:
+            try:
+                db[ATTACHMENT_METADATA].insert_one(metadata)
+            except Exception as me:
+                logger.warning(f"MongoDB insert failed: {me}")
+
+        _save_local_attachment(metadata)
 
         return {
             "filename": unique_filename,
@@ -77,24 +119,46 @@ def save_upload_file(upload_file: UploadFile, complaint_id: int, kind: str, user
 
 @router.post("", response_model=ComplaintResponse, status_code=status.HTTP_201_CREATED)
 async def create_complaint(
-    room_id: int = Form(...),
-    asset_id: Optional[int] = Form(None),
-    category: str = Form(...),
-    description: str = Form(...),
-    priority: str = Form("medium"),
-    photo: Optional[UploadFile] = File(None),
+    request: Request,
     current_user: dict = Depends(get_current_active_user)
 ):
-    """Create a new complaint with optional photo"""
+    """Create a new complaint (supports JSON and Multipart Form with photo)"""
     try:
+        content_type = request.headers.get("content-type", "")
+        photo = None
+
+        if "application/json" in content_type:
+            data = await request.json()
+            room_id = int(data["room_id"])
+            asset_id = int(data["asset_id"]) if data.get("asset_id") is not None else None
+            category = str(data.get("category", "")).strip().lower()
+            description = str(data.get("description", "")).strip()
+            priority = str(data.get("priority", "medium")).strip().lower()
+        else:
+            form = await request.form()
+            room_id = int(form["room_id"])
+            raw_asset = form.get("asset_id")
+            asset_id = int(raw_asset) if raw_asset not in (None, "", "null") else None
+            category = str(form.get("category", "")).strip().lower()
+            description = str(form.get("description", "")).strip()
+            priority = str(form.get("priority", "medium")).strip().lower()
+            raw_photo = form.get("photo") or form.get("file")
+            if hasattr(raw_photo, "filename") and raw_photo.filename:
+                photo = raw_photo
+
+        if not category:
+            raise HTTPException(status_code=400, detail="Category is required")
+        if not description or len(description) < 5:
+            raise HTTPException(status_code=400, detail="Description must be at least 5 characters")
+
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
 
         # Get category_id
-        cursor.execute("SELECT category_id FROM complaint_category WHERE name = %s", (category,))
+        cursor.execute("SELECT category_id FROM complaint_category WHERE LOWER(name) = %s", (category,))
         cat_row = cursor.fetchone()
         if not cat_row:
-            raise HTTPException(status_code=400, detail="Invalid category")
+            raise HTTPException(status_code=400, detail=f"Invalid category: {category}")
 
         # Insert complaint
         cursor.execute(
@@ -120,6 +184,13 @@ async def create_complaint(
         conn.close()
 
         logger.info(f"Complaint created: {complaint_id} by user {current_user['user_id']}")
+        log_activity(
+            current_user["user_id"],
+            "CREATE_COMPLAINT",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"room_id": room_id, "category": category, "priority": priority}
+        )
         return complaint
 
     except HTTPException:
@@ -222,14 +293,23 @@ def get_complaint_detail(
         cursor.close()
         conn.close()
 
-        # Fetch photos from MongoDB
+        # Fetch photos from MongoDB or local fallback
         photos = []
         db = get_mongodb_database()
-        if db:
-            photos_cursor = db[ATTACHMENT_METADATA].find({"complaint_id": complaint_id})
-            photos = list(photos_cursor)
-            for photo in photos:
-                photo["_id"] = str(photo["_id"])
+        if db is not None:
+            try:
+                photos_cursor = db[ATTACHMENT_METADATA].find({"complaint_id": complaint_id})
+                photos = list(photos_cursor)
+                for photo in photos:
+                    photo["_id"] = str(photo["_id"])
+                    photo["photo_id"] = photo["_id"]
+                    photo["photo_type"] = photo.get("kind", "report")
+                    photo["file_path"] = photo.get("filename", "")
+                    photo["uploaded_at"] = str(photo.get("ts", ""))
+            except Exception as e:
+                logger.warning(f"MongoDB query failed: {e}")
+        if not photos:
+            photos = _get_local_attachments(complaint_id)
 
         return ComplaintDetailResponse(
             complaint=complaint,
@@ -262,12 +342,39 @@ def assign_complaint(
             current_user["user_id"],
             assignment.remarks
         ])
+        cursor.execute("SELECT reporter_id FROM complaint WHERE complaint_id = %s", (complaint_id,))
+        rep_row = cursor.fetchone()
+        reporter_id = rep_row[0] if rep_row else None
         conn.commit()
 
         cursor.close()
         conn.close()
 
         logger.info(f"Complaint {complaint_id} assigned to {assignment.staff_id}")
+
+        log_activity(
+            current_user["user_id"],
+            "ASSIGN_COMPLAINT",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"staff_id": assignment.staff_id, "remarks": assignment.remarks}
+        )
+        log_notification(
+            user_id=assignment.staff_id,
+            complaint_id=complaint_id,
+            title="Complaint Assigned",
+            message=f"Complaint #{complaint_id} has been assigned to you. Remarks: {assignment.remarks or 'N/A'}",
+            notif_type="assignment"
+        )
+        if reporter_id:
+            log_notification(
+                user_id=reporter_id,
+                complaint_id=complaint_id,
+                title="Complaint Assigned",
+                message=f"Complaint #{complaint_id} has been assigned to maintenance staff.",
+                notif_type="assignment"
+            )
+
         return MessageResponse(message="Complaint assigned successfully")
 
     except Exception as e:
@@ -308,6 +415,10 @@ def update_complaint_status(
                 raise HTTPException(status_code=403, detail="Not assigned to you")
 
         # Update status
+        cursor.execute("SELECT staff_id FROM assignment WHERE complaint_id = %s AND is_active = TRUE", (complaint_id,))
+        staff_row = cursor.fetchone()
+        staff_id = staff_row["staff_id"] if staff_row else None
+
         cursor.callproc('update_complaint_status', [
             complaint_id,
             status_update.status.value,
@@ -318,6 +429,30 @@ def update_complaint_status(
 
         cursor.close()
         conn.close()
+
+        log_activity(
+            current_user["user_id"],
+            "UPDATE_STATUS",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"status": status_update.status.value, "remarks": status_update.remarks}
+        )
+        if complaint.get("reporter_id"):
+            log_notification(
+                user_id=complaint["reporter_id"],
+                complaint_id=complaint_id,
+                title="Complaint Status Updated",
+                message=f"Complaint #{complaint_id} status updated to {status_update.status.value}.",
+                notif_type="status_change"
+            )
+        if staff_id and staff_id != current_user["user_id"]:
+            log_notification(
+                user_id=staff_id,
+                complaint_id=complaint_id,
+                title="Complaint Status Updated",
+                message=f"Complaint #{complaint_id} status updated to {status_update.status.value}.",
+                notif_type="status_change"
+            )
 
         return MessageResponse(message="Status updated successfully")
 
@@ -371,6 +506,13 @@ def submit_feedback(
         conn.close()
 
         status_msg = "closed" if feedback.accept else "reopened"
+        log_activity(
+            current_user["user_id"],
+            f"FEEDBACK_{status_msg.upper()}",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"rating": feedback.rating, "accept": feedback.accept}
+        )
         return MessageResponse(message=f"Feedback submitted, complaint {status_msg}")
 
     except HTTPException:
@@ -382,14 +524,52 @@ def submit_feedback(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.post("/{complaint_id}/photos", response_model=MessageResponse)
+@router.post("/{complaint_id}/upload-photo", response_model=MessageResponse)
+@router.post("/upload-photo/{complaint_id}", response_model=MessageResponse)
+async def upload_complaint_photo(
+    complaint_id: int,
+    request: Request,
+    current_user: dict = Depends(get_current_active_user)
+):
+    """Upload photo attachment for a complaint (report or completion)"""
+    try:
+        form = await request.form()
+        raw_photo = form.get("photo") or form.get("file")
+        if not hasattr(raw_photo, "filename") or not raw_photo.filename:
+            raise HTTPException(status_code=400, detail="No photo file provided")
+
+        photo_type = request.query_params.get("photo_type") or form.get("photo_type") or "report"
+        save_upload_file(raw_photo, complaint_id, str(photo_type), current_user["user_id"])
+        log_activity(
+            current_user["user_id"],
+            "UPLOAD_PHOTO",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"photo_type": str(photo_type), "filename": getattr(raw_photo, "filename", "")}
+        )
+        return MessageResponse(message="Photo uploaded successfully")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error uploading photo: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/{complaint_id}/completion-photo", response_model=MessageResponse)
 async def upload_completion_photo(
     complaint_id: int,
-    photo: UploadFile = File(...),
+    request: Request,
     current_user: dict = Depends(get_current_active_user)
 ):
     """Upload completion photo (staff only)"""
     try:
+        form = await request.form()
+        photo = form.get("photo") or form.get("file")
+        if not hasattr(photo, "filename") or not photo.filename:
+            raise HTTPException(status_code=400, detail="No photo file provided")
+
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
 

@@ -30,6 +30,7 @@ app.log
 # Uploads
 backend/uploads/*
 !backend/uploads/.gitkeep
+uploads/
 
 # NLP Models
 backend/nlp/models/*.pkl

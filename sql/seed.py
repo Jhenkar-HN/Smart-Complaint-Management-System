@@ -5,28 +5,46 @@ Database Seed Script - Idempotent seed data generation
 Run: python seed.py
 """
 
+import os
 import mysql.connector
 from datetime import datetime, timedelta
 import random
 from passlib.hash import bcrypt
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 # Database connection parameters
 DB_CONFIG = {
-    'host': 'localhost',
-    'user': 'root',
-    'password': 'root_password_change_me',
-    'database': 'campus_complaint_db'
+    'host': os.environ.get('MYSQL_HOST', 'localhost'),
+    'user': os.environ.get('MYSQL_ROOT_USER', 'root'),
+    'password': os.environ.get('MYSQL_ROOT_PASSWORD', 'root_password_change_me'),
+    'database': os.environ.get('MYSQL_DATABASE', 'campus_complaint_db')
 }
 
 # Demo passwords (all users: password123)
 DEMO_PASSWORD_HASH = bcrypt.hash('password123')
 
 def get_connection():
-    return mysql.connector.connect(**DB_CONFIG)
+    try:
+        return mysql.connector.connect(**DB_CONFIG)
+    except mysql.connector.Error as err:
+        if DB_CONFIG.get('password'):
+            # Try with empty password as last resort
+            try:
+                cfg = DB_CONFIG.copy()
+                cfg['password'] = ''
+                return mysql.connector.connect(**cfg)
+            except Exception:
+                pass
+        raise err
 
 def clear_data(cursor):
     """Clear existing data in reverse dependency order"""
     print("Clearing existing data...")
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
     tables = [
         'audit_log', 'escalation_log', 'feedback', 'status_history',
         'assignment', 'complaint', 'device_token', 'asset', 'faculty',
@@ -34,6 +52,7 @@ def clear_data(cursor):
     ]
     for table in tables:
         cursor.execute(f"DELETE FROM {table}")
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
     print("Data cleared.")
 
 def seed_buildings_floors_rooms(cursor):
@@ -79,7 +98,7 @@ def seed_buildings_floors_rooms(cursor):
     ]
 
     lab_idx = 0
-    for floor_id, floor_no, _ in lab_building_floors[:3]:
+    for _, floor_no, floor_id in lab_building_floors[:3]:
         # Labs
         for i in range(5 if lab_idx + 5 <= len(lab_names) else len(lab_names) - lab_idx):
             room_no = f"L{floor_no}{i+1:02d}"
@@ -108,7 +127,7 @@ def seed_buildings_floors_rooms(cursor):
 
     # Classroom Building - 16 classrooms + washrooms
     classroom_building_floors = [f for f in floors if f[0] == buildings['Classroom Building']]
-    for floor_id, floor_no, _ in classroom_building_floors:
+    for _, floor_no, floor_id in classroom_building_floors:
         for i in range(1, 5):
             room_no = f"{floor_no+1}{i:02d}"
             name = f"Classroom {room_no}"
@@ -130,7 +149,7 @@ def seed_buildings_floors_rooms(cursor):
 
     # Staff Room Building - Multiple staff rooms + washrooms + lift
     staff_building_floors = [f for f in floors if f[0] == buildings['Staff Room Building']]
-    for floor_id, floor_no, _ in staff_building_floors:
+    for _, floor_no, floor_id in staff_building_floors:
         for i in range(1, 5):
             room_no = f"S{floor_no}{i:02d}"
             name = f"Staff Room {room_no}"
@@ -583,6 +602,8 @@ def main():
     print("Smart Campus Complaint Management System - Database Seed")
     print("=" * 60)
 
+    conn = None
+    cursor = None
     try:
         conn = get_connection()
         cursor = conn.cursor()
@@ -614,10 +635,12 @@ def main():
 
     except mysql.connector.Error as err:
         print(f"Database error: {err}")
-        conn.rollback()
+        if conn:
+            conn.rollback()
     except Exception as e:
         print(f"Error: {e}")
-        conn.rollback()
+        if conn:
+            conn.rollback()
     finally:
         if cursor:
             cursor.close()

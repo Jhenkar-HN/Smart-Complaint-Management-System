@@ -12,6 +12,7 @@ from app.schemas import (
 )
 from app.db import get_mysql_connection
 from app.deps import require_authority
+from app.services.mongo_logging import log_activity, log_notification
 
 logger = logging.getLogger(__name__)
 
@@ -145,15 +146,40 @@ def trigger_escalation_check(current_user: dict = Depends(require_authority)):
     """Manually trigger escalation check (for demo purposes)"""
     try:
         conn = get_mysql_connection()
-        cursor = conn.cursor()
+        cursor = conn.cursor(dictionary=True)
 
         cursor.callproc('run_escalation_check')
         conn.commit()
 
+        # Check any newly escalated complaints within the last minute
+        cursor.execute("""
+            SELECT el.complaint_id, el.level, el.escalated_to, c.description
+            FROM escalation_log el
+            JOIN complaint c ON el.complaint_id = c.complaint_id
+            WHERE el.escalated_at >= NOW() - INTERVAL 1 MINUTE
+        """)
+        recent_escalations = cursor.fetchall()
+
         cursor.close()
         conn.close()
 
-        return {"message": "Escalation check completed"}
+        log_activity(
+            current_user["user_id"],
+            "RUN_ESCALATION_CHECK",
+            details={"escalations_count": len(recent_escalations)}
+        )
+
+        for esc in recent_escalations:
+            if esc.get("escalated_to"):
+                log_notification(
+                    user_id=esc["escalated_to"],
+                    complaint_id=esc["complaint_id"],
+                    title=f"Complaint Escalated (Level {esc['level']})",
+                    message=f"Complaint #{esc['complaint_id']} has been escalated due to SLA breach: {esc['description'][:60]}...",
+                    notif_type="escalation"
+                )
+
+        return {"message": "Escalation check completed", "escalated_count": len(recent_escalations)}
 
     except Exception as e:
         logger.error(f"Error running escalation check: {e}")

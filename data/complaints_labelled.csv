@@ -204,3 +204,213 @@ Malfunctioning DVD drive,equipment
 Clogged urinal,plumbing
 Broken pencil sharpener,furniture
 Washroom odor problem,cleaning
+Air conditioner in Staff Room S101 is not cooling and leaking condensed water,electrical
+AC compressor making heavy grinding noise in Classroom 201,electrical
+"Thermostat of AC Unit 2 in OS Lab is not working, room is freezing",electrical
+Power socket on wall near desk 4 is completely dead in Classroom 102,electrical
+Sparks came out of the plug point when inserting laptop charger in AI Lab,electrical
+Switch board near main door in Seminar Hall 1 has a burning plastic smell,electrical
+"Elecrtical switchbord loose and wires exposed in Classroom 302, dangerous",electrical
+Ceiling fan regulator stuck at maximum speed in Classroom 104,electrical
+Ceiling fann in room 203 vibrating violently and making screeching noise,electrical
+Main MCB keeps tripping every time the projector is turned on in Classroom 401,electrical
+Tube light buzzing loudly and flickring continuously in Library Floor 1,electrical
+Complete power outage in left corridor of Classroom Building Floor 2,electrical
+"Earthing problem in lab bench sockets, getting minor electric shocks from PC chassis",electrical
+Exhaust fan in Classroom Building Floor 2 Washroom is jammed and overheating,electrical
+LED panel light in AI Lab is burnt out and smells like smoke,electrical
+Voltage fluctuation causing all lights in Classroom 103 to dim and surge,electrical
+"Switch for tube light broken, switch toggle fell off in Staff Room S102",electrical
+Backup UPS inverter beeping continuously and not providing power in Server Room,electrical
+Extension cord sparkking near teacher podium in Classroom 204,electrical
+AC remote missing and AC unit stuck in heating mode in Staff Room S104,electrical
+Emergency lights in staircase B not charging or turning on during power cut,electrical
+"Overhead light fixture hanging by single wire in Classroom 304, falling hazard",electrical
+Socket burnt black after short circuit in CN Lab bench 5,electrical
+"Capacitor blown in ceiling fan 3 in Classroom 301, fan not spinning at all",electrical
+High voltage surge fried power supply adapters in Electronics Lab,electrical
+Flickering led bulb above blackboard makes it impossible to read notes in room 101,electrical
+Electric shock hazard from open switchboard near water dispenser in corridor,electrical
+"Wall fan speed switch broken, running on low only in Security Cabin",electrical
+Wiring shortcircuit under the wooden floor in Auditorium stage,electrical
+Heavy spark and smoke from distribution box on Floor 3 corridor,electrical
+Air conditioning unit 1 dripping water directly onto student desks in Classroom 202,electrical
+Light swtich completely unresponsive in Faculty Room S201,electrical
+"Fuse blown in laboratory power panel, all workbench sockets dead",electrical
+"Fan capacitor dead, makes humming sound without turning in Classroom 105",electrical
+Exposed live wire hanging from false ceiling in Classroom 402,electrical
+"Cannot connect to campus wifi in AI Lab, getting IP configuration failure",network
+Wifii authentication portal not loading on mobile phones in Classroom 101,network
+Ethernet cable clip broken and falls out of Desktop PC 7 in DBMS Lab,network
+LAN port number 14 on workbench 2 has no link light in CN Lab,network
+"Network switch in rack 3 is restarting repeatedly, losing all connectivity",network
+Frequent packet loss and latency spikes during online lab exams in ML Lab,network
+"DNS resolution failing, cannot access college intranet or moodle from CN Lab",network
+WiFi access point in corridor near Classroom 201 has red error LED,network
+Extremely slow download speed under 100kbps on college student network,network
+Ethernet wall jack crushed and damaged in Classroom 103,network
+Internet connection drops every 5 minutes in Staff Room S103,network
+"Subnet gateway unreachable, ping timeout to 192.168.1.1 from OS Lab",network
+RJ45 connector snapped off the network cable at teacher desk in Classroom 301,network
+No internet access via ethernet or wireless in Classroom Building Floor 3,network
+Patch panel cable disconnected in network rack of Computer Center,network
+"Wireless signal very weak in corner of Classroom 204, keeps disconnecting",network
+Network switch port 8 dead after power fluctuation in AI Lab,network
+Cannot ping department database server from student desktops in DBMS Lab,network
+Netwrok cable loose connection causing frequent disconnects in Classroom 102,network
+Captive portal loops back to login screen without granting internet,network
+Campus_Student SSID not broadcasting in Library 2nd floor,network
+"Static IP collision on network, IP address conflict warning on PC 12",network
+Proxy server not accepting credentials for web browsing in CN Lab,network
+"Fiber uplink down, entire lab building has no internet connection",network
+Router rebooting continuously in Staff Room S202,network
+LAN wire chewed by rodents in Classroom 401 false floor,network
+"Bandwidth throttled heavily, unable to download course materials in AI Lab",network
+Network wall outlet 5 loose and pushing into drywall in Classroom 303,network
+WLAN signal completely absent in Seminar Hall basement,network
+"Cannot resolve domain names, DNS server unresponsive on college LAN",network
+Switch fan loud and port LEDs blinking erratic orange in Server Rack,network
+Intermittent wifi drops during video lecture in Classroom 202,network
+"Ethernt port in student study pod not working, no connection",network
+DHCP server failing to allocate IP addresses to new devices in Classroom 302,network
+Network cable pulled out of ceiling conduit in corridor Floor 1,network
+"Projector lamp warning light red, shuts off after 2 minutes in Classroom 101",equipment
+"Projector image blurry, washed out and out of focus in Classroom 202",equipment
+HDMI cable to projector has broken pins and gives green screen in Classroom 301,equipment
+Desktop PC 15 in OS Lab shows blue screen of death on startup,equipment
+Computer hard disk making loud clicking noise and failing to boot Windows in DBMS Lab,equipment
+Mouse scroll wheel broken and left click double clicks on PC 3 in AI Lab,equipment
+Keyboard missing spacebar and several letter keys on Desktop PC 8 in CN Lab,equipment
+HP laser printer in Staff Room S101 has paper jam error 13.00,equipment
+"Network printer in HOD Office offline, toner cartridge empty",equipment
+Lab Building Passenger Lift stuck between 2nd and 3rd floor with alarm ringing,equipment
+Classroom 204 projector remote missing and cannot change input to HDMI,equipment
+Desktop monitor has purple vertical line running down the middle in ML Lab,equipment
+Scanner glass cracked and feeder jammed in Examination Department,equipment
+"CPU power button stuck inside cabinet, computer will not turn on in OS Lab",equipment
+VGA converter adapter missing from podium in Seminar Hall 2,equipment
+Sound system amplifier screeching and microphone not working in Auditorium,equipment
+"Computer RAM failure, motherboard giving continuous beep codes on PC 22",equipment
+"Projector keystone distorted, image projecting trapezoid onto wall in room 103",equipment
+Interactive smart board touch calibration completely misaligned in Classroom 303,equipment
+"Monitor power cable loose, screen blanks out when desk vibrates in DBMS Lab",equipment
+Printer rollers pulling multiple sheets causing paper jam in Staff Room S103,equipment
+Oscilloscope display CRT screen dim and probe faulty in Hardware Lab,equipment
+Desktop PC cooling fan rattling loudly in CN Lab bench 4,equipment
+"Projector ceiling mount bracket loose, unit tilting downward dangerously",equipment
+Classroom audio speakers emitting loud buzzing noise even when muted,equipment
+Document camera / visualizer not transmitting signal to display in Classroom 401,equipment
+Barcode scanner at library circulation desk not reading student IDs,equipment
+"Lift door safety sensor malfunctioning, doors closing on students",equipment
+"Computer mouse laser sensor dead, cursor does not move on screen in AI Lab",equipment
+Biometric attendance fingerprint machine offline and screen blank at main entrance,equipment
+Desktop PC power supply unit sparking when power switched on in DBMS Lab,equipment
+Projecter color tint is pink and flickering in Classroom 102,equipment
+"Computer cabinet front USB ports broken, snapped inside in OS Lab",equipment
+Wireless presenter clicker laser dead and next slide button unresponsive in Seminar Room,equipment
+UPS battery for server rack swelling and emitting acid smell,equipment
+Wooden bench in Classroom 101 has split plank with exposed nails,furniture
+"Student bench broken in Classroom 102, unstable when seated",furniture
+Desk drawer in Staff Room S101 stuck on track and cannot open,furniture
+Teacher podium leg cracked and wobbling severely in Classroom 201,furniture
+"Rolling office chair missing wheel castor, tilts over in Staff Room S102",furniture
+Chair backrest loose and screws falling out in Classroom 203,furniture
+"Whiteboard in Classroom 103 surface scratched, ghost ink cannot be cleaned",furniture
+Whiteboard marker tray detached from bottom of board in Classroom 302,furniture
+"Door lock jammed, key will not turn in Classroom 401 entrance door",furniture
+"Washroom door latch broken, door cannot be closed securely on Floor 1",furniture
+"Bench seat in row 4 cracked down the center, clothing getting caught in room 104",furniture
+"Classroom window latch broken, glass pane bangs loudly in high wind",furniture
+"Cupboard door hinges broken, door hanging off in Chemistry Prep Room",furniture
+Auditorium seat number 45 collapsed when student sat down,furniture
+Laminate peeling off lab bench leaving sharp jagged edges in CN Lab,furniture
+Notice board pinboard fabric torn and cork backing falling off outside Library,furniture
+"Steel almirah handle broken, cannot lock sensitive department files in S201",furniture
+"Computer table keyboard tray rail broken, tray fell off in DBMS Lab",furniture
+Chairs in conference room have torn fabric cushions and bent armrests,furniture
+"Green board frame separating from wall, risk of falling on students in room 304",furniture
+Door handle broken off washroom stall in Classroom Building Floor 2,furniture
+Wooden lectern top cracked and splintering in Seminar Hall,furniture
+Library study desk divider loose and rocking back and forth,furniture
+"Stool in hardware workshop has broken leg, unsafe for students",furniture
+Drawer lock broken on faculty desk in Staff Room S104,furniture
+Bench 3 in Classroom 301 tilts forward due to missing floor bolt,furniture
+"Venetian window blinds broken, cord snapped and slats crooked in Staff Room",furniture
+Whitebord frame loose and marker tray missing in Classroom 204,furniture
+"Laboratory stool height adjustment lever broken, sinks to lowest level",furniture
+Desk surface deeply gouged with compass marks in Classroom 105,furniture
+"Staff room revolving chair gas cylinder failed, seat drops suddenly",furniture
+Classroom door hinge squeaking loudly disrupting lecture in Classroom 303,furniture
+Wooden shelf inside library book rack cracked under weight of books,furniture
+"Cabinet lock seized, cannot access student records in Administrative Office",furniture
+Bench backrest support snapped on last row of Classroom 402,furniture
+Water tap in Classroom Building Floor 1 Washroom leaking continuously,plumbing
+"Tap handle broken off, water gushing out continuously in Floor 2 Washroom",plumbing
+Flush tank cistern not filling with water in Staff Room Building Floor 0 Washroom,plumbing
+"Flush valve stuck open, water draining non-stop in 3rd floor toilet",plumbing
+Washroom floor completely flooded with 2 inches of water on Floor 1,plumbing
+Washbasin drain pipe leaking underneath onto user feet in Ground Floor Restroom,plumbing
+"Water cooler in 2nd floor corridor leaking cold water, slippery tile hazard",plumbing
+"Water cooler tap stuck in open position, water overflowing collection tray",plumbing
+Severely clogged urinal causing dirty water to back up and spill on floor,plumbing
+Foul sewage odor rising from floor drain in Staff Washroom S1WR,plumbing
+"No water pressure in washroom taps, only thin trickle coming out on Floor 3",plumbing
+Main water supply pipe leaking into ceiling tiles above Classroom 201,plumbing
+Toilet bowl clogged and overflowing when flushed in washroom 102,plumbing
+"Water purifier filter cartridge burst, spraying water across wall in pantry",plumbing
+"Plumbing pipe cracked in external wall, damp patches spreading into Classroom 104",plumbing
+"Tap dripping constantly every second, wasting water in girls washroom Floor 2",plumbing
+"Water tank on roof overflowing, water running down staircase walls",plumbing
+"Sink faucet loose, spins 360 degrees when turned in Staff Washroom",plumbing
+"Urinal auto-flush sensor not working, smells terrible from lack of water",plumbing
+Drainage line blocked with hair and mud in Washroom S2WR,plumbing
+"Water pipe joint leaking under sink, pooling water on cabinet floor",plumbing
+"Drinking water fountain pressure too high, water sprays over basin onto floor",plumbing
+Geyser leaking hot water from inlet valve in Sports Complex washroom,plumbing
+"Sewer drain clogged outside department entrance, dirty water overflowing path",plumbing
+"Washroom tap washer perished, water spraying sideways instead of downward",plumbing
+Toilet seat flush handle loose and detached from internal chain in stall 3,plumbing
+"Water cooler dispense tap snapped, cannot get drinking water on Floor 4",plumbing
+"Floor drain cover missing in washroom, risk of small objects dropping in",plumbing
+Water leakage from ceiling in Faculty Room directly beneath washroom,plumbing
+Stagnant water puddle around washroom sink area causing foul smell,plumbing
+"Washbasin mirror shelf tap loose, vibrating when turned on",plumbing
+"Toilet flush button jammed in depressed position, water continuously running",plumbing
+Burst water pipe under floor in corridor near Classroom 302,plumbing
+"Washrom drain blocked, water pooling around feet when washing hands",plumbing
+Sink P-trap detached and dirty water spilling straight to floor in canteen wash area,plumbing
+"Classroom 101 has not been swept for two days, dust and dirt everywhere",cleaning
+Dustbin overflowing with empty soda cans and food wrappers in Classroom 201,cleaning
+"Trash can in corridor near AI Lab overflowing onto floor, smells foul",cleaning
+Thick layer of dust on all student computer keyboards and monitors in DBMS Lab,cleaning
+Cobwebs covering light fixtures and ceiling corners in Classroom 301,cleaning
+Mud footprints and dirty tire marks across hallway floor in Classroom Building Floor 1,cleaning
+Sticky beverage spilled on floor near bench 5 in Classroom 103 attracts ants,cleaning
+"Washroom floor dirty with stagnant yellow puddle, urgent sanitation required",cleaning
+Stench of rotten food coming from unemptied garbage bin in Staff Room S101,cleaning
+Window glass panes covered in thick grime and bird droppings in Classroom 401,cleaning
+Dry leaves and trash accumulated in front of ML Lab entrance,cleaning
+Chalk dust and board eraser remnants covering teacher desk in Classroom 202,cleaning
+Graffiti and pencil scribbles all over student desks in Classroom 104,cleaning
+Food crumbs and greasy stains on tables in Student Canteen seating area,cleaning
+"Classroom 302 needs deep cleaning, strong musty odor inside room",cleaning
+"Sanitary dustbin in girls washroom Floor 2 overflowing, needs immediate emptying",cleaning
+Spilled ink and chemical stains on lab bench in Chemistry Lab,cleaning
+Floor tiles extremely slippery due to oily spill outside Physics Lab,cleaning
+"Garbage bin missing lid, stray cats scattering food scraps in corridor",cleaning
+Spider webs behind desktop monitors and CPU towers in OS Lab,cleaning
+"Classroom 402 windows covered in dust, cannot see outside clearly",cleaning
+Staircase steps covered in dust and discarded plastic wrappers between floor 1 and 2,cleaning
+Disinfectant mopping needed in Auditorium after campus fest event,cleaning
+"Dustbin near water cooler full of wet paper cups, water leaking onto tiles",cleaning
+Washroom mirrors dirty with water spots and soap splashes on Floor 3,cleaning
+"Pest problem, cockroaches spotted near waste bin in Staff Room pantry",cleaning
+"Corridor floor has black scuff marks from shoes, requires machine scrubbing",cleaning
+Litter scattered under desks including plastic bottles in Classroom 203,cleaning
+Ceiling fan blades covered in heavy black grime and lint in Classroom 102,cleaning
+"Washroom floor wet and muddy, footprints tracked into adjacent classroom",cleaning
+"Trash can broken, garbage spilling out onto walkway near sports ground",cleaning
+Classroom needs thorough sweeping and mopping before morning classes,cleaning
+Dustbin in Seminar Hall not cleared since last week conference,cleaning
+Spilled coffee dried on floor tiles near podium in Classroom 304,cleaning
+"Garbaj and food waste decaying in outdoor bin, producing terrible smell",cleaning

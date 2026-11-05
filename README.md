@@ -104,75 +104,77 @@ python -m app.main
 API runs at: http://localhost:8000  
 API Docs: http://localhost:8000/docs
 
-### Option 2: Local Installation (No Docker)
+### Option 2: Local Installation (Windows PowerShell / Linux)
 
-#### MySQL Setup
-```bash
-# Install MySQL 8.0
-# Start MySQL service
-sudo systemctl start mysql  # Linux
-# or
-net start MySQL80  # Windows
+#### 1. MySQL 8.0+ Setup
+```powershell
+# Start MySQL Service (e.g. MySQL84 or MySQL80 on Windows)
+Start-Service MySQL84
+# or: net start MySQL84
 
-# Create database and user
-mysql -u root -p
+# Initialize Database Schema & Scripts using root
+Get-Content sql\schema.sql | mysql -u root -p campus_complaint_db
+Get-Content sql\triggers.sql | mysql -u root -p campus_complaint_db
+Get-Content sql\procedures.sql | mysql -u root -p campus_complaint_db
+Get-Content sql\events.sql | mysql -u root -p campus_complaint_db
+Get-Content sql\views.sql | mysql -u root -p campus_complaint_db
+Get-Content sql\indexes.sql | mysql -u root -p campus_complaint_db
+
+# Configure Least-Privilege app_user Account
+Get-Content sql\security.sql | mysql -u root -p campus_complaint_db
 ```
 
+#### 2. Persistent Event Scheduler Setup
+To ensure the MySQL Event Scheduler persists across server restarts, execute:
 ```sql
-CREATE DATABASE campus_complaint_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'app_user'@'localhost' IDENTIFIED BY 'your_password';
--- Run sql/security.sql for complete setup
+-- In MySQL shell:
+SET PERSIST event_scheduler = ON;
+SHOW VARIABLES LIKE 'event_scheduler';  -- Returns ON
+SHOW EVENTS FROM campus_complaint_db;   -- Confirms evt_escalation_check is ENABLED
+```
+*Alternatively, add `event_scheduler=ON` under `[mysqld]` in your MySQL configuration file (`my.ini` on Windows or `/etc/mysql/my.cnf` on Linux).*
+
+#### 3. MongoDB Setup
+MongoDB Community Server runs on `localhost:27017`:
+```powershell
+# If installed as a Windows service:
+Start-Service MongoDB
+# or start standalone daemon:
+mongod --dbpath "C:\Users\<user>\mongodb\data" --bind_ip 127.0.0.1,::1 --port 27017
 ```
 
-```bash
-# Load schema
-mysql -u root -p campus_complaint_db < sql/schema.sql
-mysql -u root -p campus_complaint_db < sql/triggers.sql
-mysql -u root -p campus_complaint_db < sql/procedures.sql
-mysql -u root -p campus_complaint_db < sql/events.sql
-mysql -u root -p campus_complaint_db < sql/views.sql
-mysql -u root -p campus_complaint_db < sql/indexes.sql
+#### 4. Python Backend & Environment Configuration
+The backend strictly uses the least-privilege `app_user` for all application queries.
+```powershell
+# Copy environment configuration
+Copy-Item .env.example .env
 
-# Enable Event Scheduler
-mysql -u root -p -e "SET GLOBAL event_scheduler = ON;"
-```
+# Verify .env settings:
+# MYSQL_USER=app_user
+# MYSQL_PASSWORD=app_password_change_me
+# MYSQL_ROOT_PASSWORD=root_password_change_me (used exclusively for migrations/seeding)
+# MONGODB_URI=mongodb://localhost:27017
 
-#### MongoDB Setup
-```bash
-# Install MongoDB 6.0+
-# Start MongoDB
-sudo systemctl start mongod  # Linux
-# or
-net start MongoDB  # Windows
-```
-
-#### Python Backend
-```bash
+# Create and activate virtual environment
 cd backend
-
-# Create virtual environment
 python -m venv venv
-source venv/bin/activate  # Linux/Mac
-# or
-venv\Scripts\activate  # Windows
+.\venv\Scripts\Activate.ps1
 
 # Install dependencies
 pip install -r requirements.txt
 
-# Configure .env
-cp ../.env.example ../.env
-# Edit .env with your settings
+# Run database seed (reads MYSQL_ROOT_PASSWORD to seed users & campus assets)
+cd ..
+& "backend\venv\Scripts\python.exe" sql\seed.py
 
-# Seed database
-cd ../sql
-python seed.py
+# Train NLP Classifier on expanded dataset (415 samples)
+& "backend\venv\Scripts\python.exe" backend\nlp\train.py
 
-# Train NLP model
-cd ../backend
-python -m nlp.train
+# Evaluate NLP Classifier & Benchmark
+& "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
 
-# Start API
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# Start FastAPI API server
+& "backend\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 #### Flutter App
@@ -227,13 +229,16 @@ mysql -u root -p campus_complaint_db -e "CALL run_escalation_check();"
 mysql -u root -p campus_complaint_db < sql/demo_queries.sql
 ```
 
-### Run Tests
-```bash
-cd tests
-pytest -v test_api.py
-pytest -v test_database.py
-pytest -v test_nlp.py
+### Run Tests & Verification
+Run the complete automated test suite (29 tests covering API, RBAC, SQLi, uploads, triggers, procedures, rollback atomicity, escalation, and NLP):
+```powershell
+# Run full pytest suite
+& "backend\venv\Scripts\python.exe" -m pytest -v
+
+# Run NLP evaluation metrics (held-out split & 30-sample realistic benchmark)
+& "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
 ```
+*Detailed test outputs and verification results are documented in [`docs/test_report.md`](file:///c:/5th%20SEM/DBMS/PROJECT/docs/test_report.md).*
 
 ### Viva Demonstration Script
 

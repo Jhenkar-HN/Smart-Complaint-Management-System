@@ -55,7 +55,7 @@ def get_mongodb_client():
     global mongo_client
     if mongo_client is None:
         try:
-            mongo_client = MongoClient(settings.MONGODB_URI)
+            mongo_client = MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=1000)
             # Test connection
             mongo_client.server_info()
             logger.info("MongoDB connection established successfully")
@@ -71,7 +71,7 @@ def get_mongodb_async_client():
     global mongo_async_client
     if mongo_async_client is None:
         try:
-            mongo_async_client = AsyncIOMotorClient(settings.MONGODB_URI)
+            mongo_async_client = AsyncIOMotorClient(settings.MONGODB_URI, serverSelectionTimeoutMS=1000)
             logger.info("MongoDB async client created successfully")
         except Exception as e:
             logger.error(f"Error creating MongoDB async client: {e}")
@@ -82,7 +82,7 @@ def get_mongodb_async_client():
 def get_mongodb_database():
     """Get MongoDB database (synchronous)"""
     client = get_mongodb_client()
-    if client:
+    if client is not None:
         return client[settings.MONGODB_DATABASE]
     return None
 
@@ -90,7 +90,7 @@ def get_mongodb_database():
 def get_mongodb_async_database():
     """Get MongoDB database (async)"""
     client = get_mongodb_async_client()
-    if client:
+    if client is not None:
         return client[settings.MONGODB_DATABASE]
     return None
 
@@ -129,7 +129,7 @@ def ensure_mongodb_indexes():
     """Create indexes on MongoDB collections"""
     try:
         db = get_mongodb_database()
-        if not db:
+        if db is None:
             logger.warning("MongoDB not available, skipping index creation")
             return
 

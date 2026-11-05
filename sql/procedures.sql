@@ -110,7 +110,8 @@ BEGIN
     -- Update status_history with remarks
     UPDATE status_history
     SET remarks = p_remarks, changed_by = p_user_id
-    WHERE history_id = LAST_INSERT_ID();
+    WHERE complaint_id = p_complaint_id
+    ORDER BY history_id DESC LIMIT 1;
 
     -- Insert audit log
     INSERT INTO audit_log (user_id, action, entity, entity_id)
@@ -195,7 +196,7 @@ BEGIN
         FROM complaint c
         JOIN escalation_policy ep ON c.priority = ep.priority
         WHERE c.status NOT IN ('resolved', 'closed')
-          AND TIMESTAMPDIFF(HOUR, c.created_at, NOW()) > ep.max_hours
+          AND TIMESTAMPDIFF(HOUR, c.created_at, NOW()) > (ep.max_hours * (c.escalation_level + 1))
           AND NOT EXISTS (
               SELECT 1 FROM escalation_log el
               WHERE el.complaint_id = c.complaint_id

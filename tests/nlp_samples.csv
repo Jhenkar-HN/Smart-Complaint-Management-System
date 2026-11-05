@@ -1,0 +1,31 @@
+text,expected_category,expected_priority,expected_room,expected_asset
+Emergency sparks flying from Ceiling Fan 1 in Classroom 101 turn it off immediately,electrical,high,Classroom 101,Ceiling Fan 1
+The projector in Classroom 201 display is blurry and flickering during lectures,equipment,medium,Classroom 201,Projector 1
+Severe water leak flooding the floor from tap in Classroom Building Floor 1 Washroom,plumbing,high,Classroom Building Floor 1 Washroom,Tap
+WiFi router signal is dead and Network Switch not responding in AI Lab,network,medium,AI Lab,Network Switch
+Wooden bench leg is broken in Classroom 102 students might fall,furniture,medium,Classroom 102,Bench 1
+Classroom 301 is extremely dusty with cobwebs and garbage overflowing,cleaning,low,Classroom 301,
+Desktop PC 5 in DBMS Lab has a blank monitor and will not boot,equipment,medium,DBMS Lab,Desktop PC 5
+AC Unit 1 in Staff Room S101 is leaking water and not cooling properly,electrical,medium,Staff Room S101,AC Unit 1
+Critical electric shock hazard from switch board near door in OS Lab urgent,electrical,high,OS Lab,
+Ethernet cable snapped and Network Switch 1 has no internet access in CN Lab,network,medium,CN Lab,Network Switch 1
+Flush tank not filling up in washroom near Classroom Building Floor 0 Washroom,plumbing,low,Classroom Building Floor 0 Washroom,Flush
+Whiteboard 1 in Classroom 103 has severe scratches and marker cannot be wiped,furniture,low,Classroom 103,Whiteboard 1
+Spilled chemical and mud on floor in ML Lab needs sweeping and mopping,cleaning,low,ML Lab,
+Short circuit smell and smoke near power socket in Classroom 401 asap,electrical,high,Classroom 401,
+Projector 2 in Classroom 202 shuts down after 5 minutes due to overheating,equipment,medium,Classroom 202,Projector 2
+Tap broken water continuously gushing out in Classroom Building Floor 2 Washroom urgent,plumbing,high,Classroom Building Floor 2 Washroom,Tap
+Internet drops continuously every 10 seconds in AI Lab,network,medium,AI Lab,Network Switch
+Desk surface in Classroom 104 is chipped with sharp edges,furniture,low,Classroom 104,Bench 1
+Trash can in Classroom 203 not emptied for three days smells foul,cleaning,low,Classroom 203,
+Keyboard and mouse missing from Desktop PC 10 in OS Lab,equipment,low,OS Lab,Desktop PC 10
+Ceiling Fan 2 in Classroom 302 wobbling dangerously and vibrating violently,electrical,high,Classroom 302,Ceiling Fan 2
+Drain pipe clogged with stagnant dirty water in Staff Room Building Floor 1 Washroom,plumbing,medium,Staff Room Building Floor 1 Washroom,Tap
+Lift Motor in Lab Building Lift is stuck between floors emergency students trapped,equipment,high,Lab Building Lift,Lift Motor
+Cannot ping local servers from desktop in CN Lab switch malfunctioning,network,medium,CN Lab,Network Switch 1
+Desk 1 in Staff Room S102 has broken drawer and loose screws,furniture,low,Staff Room S102,Desk 1
+Classroom 402 windows and floor covered in thick dust please clean,cleaning,low,Classroom 402,
+Water cooler leaking on floor creating slipping hazard near Classroom 204,plumbing,high,Classroom 204,
+All tube lights completely off in DBMS Lab cannot see blackboard,electrical,medium,DBMS Lab,
+AC Unit 1 in Staff Room S103 is rattling loudly and offline status,electrical,medium,Staff Room S103,AC Unit 1
+WiFi router authentication failing for student laptops in Classroom 303,network,medium,Classroom 303,

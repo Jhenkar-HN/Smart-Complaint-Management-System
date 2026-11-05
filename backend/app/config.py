@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     MYSQL_DATABASE: str = "campus_complaint_db"
     MYSQL_USER: str = "app_user"
     MYSQL_PASSWORD: str = "app_password_change_me"
+    MYSQL_ROOT_PASSWORD: Optional[str] = None
 
     MONGODB_URI: str = "mongodb://localhost:27017"
     MONGODB_DATABASE: str = "campus_complaint_logs"
@@ -45,6 +46,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+        extra = "ignore"
 
 
 settings = Settings()

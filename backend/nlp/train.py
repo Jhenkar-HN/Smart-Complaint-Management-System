@@ -16,14 +16,31 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-def load_training_data(csv_path: str = "data/complaints_labelled.csv") -> pd.DataFrame:
+DEFAULT_DATA_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "complaints_labelled.csv"))
+DEFAULT_MODEL_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "models"))
+
+
+def load_training_data(csv_path: str = None) -> pd.DataFrame:
     """Load labelled complaint data"""
+    if csv_path is None:
+        candidates = [
+            DEFAULT_DATA_PATH,
+            os.path.join("data", "complaints_labelled.csv"),
+            os.path.join("..", "data", "complaints_labelled.csv")
+        ]
+        for candidate in candidates:
+            if os.path.exists(candidate):
+                csv_path = candidate
+                break
+        if csv_path is None:
+            csv_path = DEFAULT_DATA_PATH
+
     df = pd.read_csv(csv_path)
-    logger.info(f"Loaded {len(df)} training examples")
+    logger.info(f"Loaded {len(df)} training examples from {csv_path}")
     return df
 
 
-def train_model(df: pd.DataFrame, model_path: str = "nlp/models"):
+def train_model(df: pd.DataFrame, model_path: str = None):
     """
     Train TF-IDF + Logistic Regression model
 
@@ -31,6 +48,8 @@ def train_model(df: pd.DataFrame, model_path: str = "nlp/models"):
         df: DataFrame with 'text' and 'category' columns
         model_path: Directory to save trained models
     """
+    if model_path is None:
+        model_path = DEFAULT_MODEL_PATH
     # Split data
     X_train, X_test, y_train, y_test = train_test_split(
         df['text'], df['category'],

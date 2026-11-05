@@ -299,7 +299,7 @@ SELECT category_id FROM complaint_category WHERE name = 'electrical';
 -- Get asset from one room
 SELECT asset_id, room_id FROM asset LIMIT 1;
 -- Get a different room
-SELECT room_id FROM room WHERE room_id != <asset_room_id> LIMIT 1;
+SELECT room_id FROM room WHERE room_id != (SELECT room_id FROM asset LIMIT 1) LIMIT 1;
 
 -- INSERT INTO complaint (reporter_id, room_id, asset_id, category_id, description, priority)
 -- VALUES (<student_id>, <different_room_id>, <asset_id>, <category_id>, 'Test: Invalid asset', 'low');

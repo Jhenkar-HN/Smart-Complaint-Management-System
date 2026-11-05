@@ -153,6 +153,7 @@ SELECT
     r.room_no,
     r.name AS room_name,
     r.type AS room_type,
+    r.incharge_id,
     f.floor_no,
     b.building_id,
     b.name AS building_name,

@@ -19,12 +19,27 @@ _classifier = None
 _vectorizer = None
 
 
-def load_model(model_path: str = "nlp/models"):
+DEFAULT_MODEL_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "models"))
+
+
+def load_model(model_path: str = None):
     """Load trained NLP model"""
     global _classifier, _vectorizer
 
     if _classifier is not None and _vectorizer is not None:
         return
+
+    if model_path is None:
+        candidates = [
+            DEFAULT_MODEL_PATH,
+            os.path.join("nlp", "models"),
+            os.path.join("backend", "nlp", "models")
+        ]
+        model_path = DEFAULT_MODEL_PATH
+        for candidate in candidates:
+            if os.path.exists(os.path.join(candidate, "classifier.pkl")):
+                model_path = candidate
+                break
 
     try:
         vectorizer_path = os.path.join(model_path, "vectorizer.pkl")
@@ -74,33 +89,39 @@ def predict_category(text: str) -> Tuple[str, float]:
 
 def detect_priority(text: str) -> str:
     """
-    Detect priority based on urgent keywords
+    Detect priority based on urgent and medium severity keywords
 
     Returns:
         Priority: 'high', 'medium', or 'low'
     """
     text_lower = text.lower()
 
-    # High priority keywords
+    # High priority keywords (safety, emergency, flooding, fire/smoke/sparks)
     urgent_keywords = [
         'urgent', 'emergency', 'critical', 'immediately', 'asap',
         'stuck', 'trapped', 'fire', 'smoke', 'sparks', 'short circuit',
-        'electric shock', 'water leak', 'flooding', 'overflow',
-        'no power', 'complete failure', 'dangerous', 'hazard'
+        'electric shock', 'water leak', 'flooding', 'pipe burst',
+        'dangerous', 'hazard'
     ]
 
-    # Medium priority keywords
-    medium_keywords = [
-        'broken', 'not working', 'damaged', 'malfunctioning',
-        'flickering', 'slow', 'weak', 'intermittent'
-    ]
-
-    # Check for urgent keywords
     for keyword in urgent_keywords:
         if keyword in text_lower:
             return 'high'
 
-    # Check for medium keywords
+    # Water overflow is high priority; garbage/dustbin overflow is low/medium
+    if 'overflow' in text_lower and not any(w in text_lower for w in ['garbage', 'trash', 'dustbin']):
+        return 'high'
+
+    # Medium priority keywords (breakdowns, malfunctions, connectivity failures)
+    medium_keywords = [
+        'broken', 'not working', 'damaged', 'malfunctioning',
+        'flickering', 'slow', 'weak', 'intermittent', 'drops',
+        'leaking', 'offline', 'failing', 'blank', 'shuts down',
+        'overheating', 'clogged', 'not cooling', 'not spinning',
+        'cannot connect', 'will not boot', 'not responding',
+        'snapped', 'no internet', 'completely off', 'power cut', 'outage'
+    ]
+
     for keyword in medium_keywords:
         if keyword in text_lower:
             return 'medium'
@@ -117,27 +138,34 @@ def fuzzy_match_room(text: str, rooms_list: list) -> Optional[str]:
         rooms_list: List of (room_id, room_no, room_name) tuples
 
     Returns:
-        Room name if found with confidence > 80%, else None
+        Room name if found with high confidence, else None
     """
+    import re
+
     best_match = None
     best_score = 0
 
     text_lower = text.lower()
 
     for room_id, room_no, room_name in rooms_list:
-        # Check room number
-        room_no_score = fuzz.partial_ratio(room_no.lower(), text_lower)
-        if room_no_score > best_score:
-            best_score = room_no_score
+        r_no_lower = str(room_no).lower()
+        r_name_lower = str(room_name).lower()
+
+        # Priority 1: Exact room name substring in text
+        if r_name_lower in text_lower:
+            score = 200 + len(r_name_lower)
+        # Priority 2: Exact room number as distinct word in text
+        elif re.search(r'\b' + re.escape(r_no_lower) + r'\b', text_lower):
+            score = 150 + len(r_no_lower)
+        else:
+            token_score = fuzz.token_set_ratio(r_name_lower, text_lower)
+            partial_score = fuzz.partial_ratio(r_no_lower, text_lower)
+            score = max(token_score, partial_score)
+
+        if score > best_score:
+            best_score = score
             best_match = room_name
 
-        # Check room name
-        room_name_score = fuzz.partial_ratio(room_name.lower(), text_lower)
-        if room_name_score > best_score:
-            best_score = room_name_score
-            best_match = room_name
-
-    # Return only if confidence is high enough
     if best_score >= 80:
         return best_match
 
@@ -159,14 +187,34 @@ def fuzzy_match_asset(text: str, assets_list: list) -> Optional[str]:
     best_score = 0
 
     text_lower = text.lower()
+    asset_keywords = {
+        'projector', 'pc', 'desktop', 'fan', 'light', 'switch',
+        'point', 'bench', 'desk', 'tap', 'flush', 'ac', 'lift',
+        'whiteboard'
+    }
 
     for asset_id, asset_name in assets_list:
-        score = fuzz.partial_ratio(asset_name.lower(), text_lower)
+        a_name_lower = str(asset_name).lower()
+
+        # Exact asset name in text
+        if a_name_lower in text_lower:
+            score = 200 + len(a_name_lower)
+        else:
+            a_words = [w for w in a_name_lower.split() if w in asset_keywords or len(w) > 3 or w.isdigit()]
+            core_nouns = [w for w in a_words if not w.isdigit()]
+
+            # Must contain at least one core noun from the asset name
+            if core_nouns and not any(noun in text_lower for noun in core_nouns):
+                continue
+
+            token_score = fuzz.token_set_ratio(a_name_lower, text_lower)
+            partial_score = fuzz.partial_ratio(a_name_lower, text_lower)
+            score = (token_score * 0.7) + (partial_score * 0.3)
+
         if score > best_score:
             best_score = score
             best_match = asset_name
 
-    # Return only if confidence is high enough
     if best_score >= 75:
         return best_match
 

@@ -14,7 +14,8 @@ CREATE USER 'app_user'@'%' IDENTIFIED BY 'app_password_change_me';
 -- Grant SELECT on all tables
 GRANT SELECT ON campus_complaint_db.* TO 'app_user'@'%';
 
--- Grant INSERT on specific tables (no direct insert on complaint due to triggers)
+-- Grant INSERT on specific tables (users registration, complaints, assignments, audit)
+GRANT INSERT ON campus_complaint_db.users TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.complaint TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.assignment TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.status_history TO 'app_user'@'%';
@@ -26,6 +27,8 @@ GRANT INSERT ON campus_complaint_db.device_token TO 'app_user'@'%';
 -- Grant UPDATE on specific tables and columns
 GRANT UPDATE ON campus_complaint_db.complaint TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.assignment TO 'app_user'@'%';
+GRANT UPDATE ON campus_complaint_db.status_history TO 'app_user'@'%';
+GRANT UPDATE ON campus_complaint_db.feedback TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.users TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.asset TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.device_token TO 'app_user'@'%';
