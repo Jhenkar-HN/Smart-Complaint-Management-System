@@ -15,7 +15,7 @@ from app.db import (
     get_mysql_pool, get_mongodb_client, close_mysql_pool,
     close_mongodb_clients, ensure_mongodb_indexes
 )
-from app.routers import auth, campus, complaints, analytics, nlp, notifications
+from app.routers import auth, campus, complaints, analytics, nlp, notifications, admin
 
 # Configure logging
 logging.basicConfig(
@@ -102,6 +102,7 @@ app.include_router(complaints.router)
 app.include_router(analytics.router)
 app.include_router(nlp.router)
 app.include_router(notifications.router)
+app.include_router(admin.router)
 
 # Mount uploads directory
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)

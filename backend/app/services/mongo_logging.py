@@ -105,3 +105,4 @@ def log_nlp_result(
     except Exception as e:
         logger.warning(f"Failed to write to MongoDB {NLP_RESULTS}: {e}")
     return False
+

@@ -58,8 +58,8 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
     END IF;
 
-    -- Can only assign from registered or reopened status
-    IF v_complaint_status NOT IN ('registered', 'reopened') THEN
+    -- Can assign from registered, reopened, or reassign from assigned / in_progress
+    IF v_complaint_status NOT IN ('registered', 'assigned', 'in_progress', 'reopened') THEN
         SET error_msg = CONCAT('Cannot assign complaint with status: ', v_complaint_status);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
     END IF;

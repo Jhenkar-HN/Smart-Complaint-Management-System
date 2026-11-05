@@ -13,7 +13,7 @@ from datetime import datetime
 from app.schemas import (
     ComplaintCreate, ComplaintResponse, ComplaintDetailResponse,
     ComplaintAssign, ComplaintStatusUpdate, FeedbackCreate,
-    StatusHistoryResponse, MessageResponse
+    StatusHistoryResponse, MessageResponse, PriorityUpdate
 )
 from app.db import get_mysql_connection, get_mongodb_database, ATTACHMENT_METADATA
 from app.deps import get_current_active_user, require_admin, require_authority
@@ -206,6 +206,8 @@ async def create_complaint(
 def get_complaints(
     status_filter: Optional[str] = None,
     priority: Optional[str] = None,
+    escalated: Optional[bool] = None,
+    my_rooms: Optional[bool] = None,
     current_user: dict = Depends(get_current_active_user)
 ):
     """Get complaints based on user role and filters"""
@@ -223,14 +225,24 @@ def get_complaints(
             query += " AND reporter_id = %s"
             params.append(current_user["user_id"])
         elif role == "faculty":
-            # Faculty can see own complaints + complaints in their lab/staff room
-            query += " AND (reporter_id = %s OR incharge_id = %s)"
-            params.extend([current_user["user_id"], current_user["user_id"]])
+            if my_rooms:
+                # Complaints for rooms where faculty is incharge or seated in staffroom
+                query += """ AND (incharge_id = %s OR room_id IN (
+                    SELECT staffroom_id FROM faculty WHERE user_id = %s AND staffroom_id IS NOT NULL
+                ))"""
+                params.extend([current_user["user_id"], current_user["user_id"]])
+            else:
+                # Default faculty view: own complaints + incharge rooms
+                query += " AND (reporter_id = %s OR incharge_id = %s)"
+                params.extend([current_user["user_id"], current_user["user_id"]])
         elif role == "maintenance_staff":
             # Staff sees assigned complaints
             query += " AND staff_id = %s"
             params.append(current_user["user_id"])
-        # admin and authority see all
+        # admin and authority see all by default
+
+        if escalated:
+            query += " AND escalation_level > 0"
 
         if status_filter:
             query += " AND status = %s"
@@ -383,6 +395,62 @@ def assign_complaint(
         if 'conn' in locals():
             conn.rollback()
         raise HTTPException(status_code=400, detail=error_msg)
+
+
+@router.patch("/{complaint_id}/priority", response_model=MessageResponse)
+def update_complaint_priority(
+    complaint_id: int,
+    priority_data: PriorityUpdate,
+    current_user: dict = Depends(get_current_active_user)
+):
+    """Update complaint priority (authority / admin only)"""
+    if current_user["role"] not in ["authority", "admin"]:
+        raise HTTPException(status_code=403, detail="Permission denied")
+
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("SELECT complaint_id, priority FROM complaint WHERE complaint_id = %s", (complaint_id,))
+        complaint = cursor.fetchone()
+        if not complaint:
+            cursor.close()
+            conn.close()
+            raise HTTPException(status_code=404, detail="Complaint not found")
+
+        prio_val = priority_data.priority.value
+        old_prio = complaint["priority"]
+
+        cursor.execute(
+            "UPDATE complaint SET priority = %s, updated_at = NOW() WHERE complaint_id = %s",
+            (prio_val, complaint_id)
+        )
+        cursor.execute(
+            """INSERT INTO audit_log (user_id, action, entity, entity_id)
+               VALUES (%s, %s, %s, %s)""",
+            (current_user["user_id"], f"UPDATE_PRIORITY_{prio_val.upper()}", "complaint", complaint_id)
+        )
+        conn.commit()
+
+        cursor.close()
+        conn.close()
+
+        log_activity(
+            current_user["user_id"],
+            "UPDATE_PRIORITY",
+            entity="complaint",
+            entity_id=complaint_id,
+            details={"old_priority": old_prio, "new_priority": prio_val}
+        )
+        return MessageResponse(message=f"Priority updated to {prio_val}")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating priority: {e}")
+        if 'conn' in locals():
+            conn.rollback()
+        raise HTTPException(status_code=500, detail="Error updating priority")
 
 
 @router.patch("/{complaint_id}/status", response_model=MessageResponse)

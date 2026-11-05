@@ -148,6 +148,34 @@ class ComplaintCreate(BaseModel):
 
 class ComplaintUpdate(BaseModel):
     priority: Optional[PriorityEnum] = None
+
+
+class PriorityUpdate(BaseModel):
+    priority: PriorityEnum
+
+
+class UserStatusUpdate(BaseModel):
+    status: str = Field(..., pattern="^(active|inactive)$")
+
+
+class RoomCreate(BaseModel):
+    floor_id: int
+    room_no: str = Field(..., min_length=1, max_length=20)
+    name: str = Field(..., min_length=2, max_length=100)
+    type: RoomTypeEnum = RoomTypeEnum.CLASSROOM
+    capacity: Optional[int] = 40
+    incharge_id: Optional[int] = None
+
+
+class AssetCreate(BaseModel):
+    room_id: int
+    name: str = Field(..., min_length=2, max_length=100)
+    category: AssetCategoryEnum
+    working_status: str = Field("working", pattern="^(working|faulty|under_repair|retired)$")
+
+
+class AssetStatusUpdate(BaseModel):
+    working_status: str = Field(..., pattern="^(working|faulty|under_repair|retired)$")
     status: Optional[StatusEnum] = None
     remarks: Optional[str] = None
 

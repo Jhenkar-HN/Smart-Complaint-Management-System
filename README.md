@@ -177,23 +177,58 @@ cd ..
 & "backend\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-#### Flutter App
-```bash
+#### Flutter Mobile App Setup & Execution
+
+```powershell
 cd mobile
 
-# Install dependencies
+# 1. Fetch Flutter dependencies
 flutter pub get
 
-# Update API base URL in lib/config.dart
-# For Android emulator: http://10.0.2.2:8000
-# For physical device: http://<your-ip>:8000
+# 2. Static Analysis (Zero issues)
+flutter analyze
 
-# Run app
-flutter run
+# 3. Run Widget & Unit Tests (12 tests covering all screens)
+flutter test
 
-# Or build APK
-flutter build apk --release
+# 4. Configure Target Backend API URL:
+# - In Debug mode on LoginScreen, click the settings gear (top right) to dynamically update the API URL.
+# - Defaults in mobile/lib/config.dart:
+#     - Chrome / Web / Windows: http://localhost:8000
+#     - Android Emulator:       http://10.0.2.2:8000
+#     - Physical Phone:         http://<host-pc-lan-ip>:8000
+
+# 5. Run the Application:
+# Launch on Chrome / Web:
+flutter run -d chrome
+
+# Launch on Edge:
+flutter run -d edge
+
+# Launch on connected Android Device or Emulator:
+flutter run -d android
 ```
+
+#### Android SDK Setup & Building the APK
+
+If `flutter doctor` reports `[X] Android toolchain - Unable to locate Android SDK`:
+1. **Install Android Studio**:
+   - Download installer from [https://developer.android.com/studio](https://developer.android.com/studio).
+   - Follow standard setup to install Android SDK and Platform Tools.
+2. **Install Command-line Tools**:
+   - Open Android Studio -> **More Actions / Settings** -> **SDK Manager** -> **SDK Tools** tab.
+   - Check **Android SDK Command-line Tools (latest)** and click **Apply**.
+3. **Accept Android Licenses**:
+   ```powershell
+   flutter doctor --android-licenses
+   ```
+4. **Build Debug APK**:
+   ```powershell
+   cd mobile
+   flutter build apk --debug
+   ```
+   The output APK will be generated at:
+   `mobile/build/app/outputs/flutter-apk/app-debug.apk`
 
 ---
 

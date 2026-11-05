@@ -23,6 +23,8 @@ GRANT INSERT ON campus_complaint_db.feedback TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.escalation_log TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.audit_log TO 'app_user'@'%';
 GRANT INSERT ON campus_complaint_db.device_token TO 'app_user'@'%';
+GRANT INSERT ON campus_complaint_db.room TO 'app_user'@'%';
+GRANT INSERT ON campus_complaint_db.asset TO 'app_user'@'%';
 
 -- Grant UPDATE on specific tables and columns
 GRANT UPDATE ON campus_complaint_db.complaint TO 'app_user'@'%';
@@ -30,6 +32,7 @@ GRANT UPDATE ON campus_complaint_db.assignment TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.status_history TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.feedback TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.users TO 'app_user'@'%';
+GRANT UPDATE ON campus_complaint_db.room TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.asset TO 'app_user'@'%';
 GRANT UPDATE ON campus_complaint_db.device_token TO 'app_user'@'%';
 

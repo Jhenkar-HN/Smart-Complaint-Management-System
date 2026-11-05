@@ -122,3 +122,4 @@ def _update_read_status(notification_id: str, user_id: int, read_status: bool):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error updating notification"
         )
+

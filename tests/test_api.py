@@ -5,6 +5,7 @@ Tests auth, campus, complaints lifecycle, analytics, and NLP endpoints
 
 import os
 import sys
+from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
@@ -456,5 +457,113 @@ def test_mongo_failure_is_non_fatal(monkeypatch):
     notif_res = client.get("/notifications", headers=headers)
     assert notif_res.status_code == 200
     assert notif_res.json() == []
+
+
+def test_admin_management_crud_and_rbac():
+    """Verify admin endpoints: users list/status, rooms list/add, assets list/add/status, and RBAC"""
+    admin_token = get_token("admin@rvce.edu.in")
+    student_token = get_token("rahul.k@rvce.edu.in")
+    authority_token = get_token("hod.cse@rvce.edu.in")
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    student_headers = {"Authorization": f"Bearer {student_token}"}
+    auth_headers = {"Authorization": f"Bearer {authority_token}"}
+
+    # 1. Non-admin (student) cannot access /admin/users (403)
+    res_403 = client.get("/admin/users", headers=student_headers)
+    assert res_403.status_code == 403
+
+    # 2. Admin can list users
+    users_res = client.get("/admin/users", headers=admin_headers)
+    assert users_res.status_code == 200
+    users_list = users_res.json()
+    assert len(users_list) > 0
+
+    # 3. Admin can update user status (activate/deactivate)
+    target_user_id = users_list[0]["user_id"]
+    stat_res = client.patch(f"/admin/users/{target_user_id}/status", json={"status": "active"}, headers=admin_headers)
+    assert stat_res.status_code == 200
+
+    # 4. List admin rooms
+    rooms_res = client.get("/admin/rooms", headers=admin_headers)
+    assert rooms_res.status_code == 200
+    assert len(rooms_res.json()) > 0
+    first_floor_id = rooms_res.json()[0]["floor_id"]
+
+    # 5. Admin can create a new room
+    new_room_no = f"R{int(datetime.now().timestamp()) % 10000}"
+    create_room_res = client.post("/admin/rooms", json={
+        "floor_id": first_floor_id,
+        "room_no": new_room_no,
+        "name": f"Test Room {new_room_no}",
+        "type": "classroom",
+        "capacity": 50
+    }, headers=admin_headers)
+    assert create_room_res.status_code == 201
+
+    # Student cannot create room (403)
+    room_403 = client.post("/admin/rooms", json={
+        "floor_id": first_floor_id,
+        "room_no": "R403",
+        "name": "Forbidden Room",
+        "type": "classroom",
+        "capacity": 50
+    }, headers=student_headers)
+    assert room_403.status_code == 403
+
+    # 6. Admin can list assets
+    assets_res = client.get("/admin/assets", headers=admin_headers)
+    assert assets_res.status_code == 200
+    assets_list = assets_res.json()
+    assert len(assets_list) > 0
+
+    # 7. Admin can create an asset
+    target_room_id = assets_list[0]["room_id"]
+    create_asset_res = client.post("/admin/assets", json={
+        "room_id": target_room_id,
+        "name": "New Projector Test",
+        "category": "equipment",
+        "working_status": "working"
+    }, headers=admin_headers)
+    assert create_asset_res.status_code == 201
+
+    # 8. Authority / Admin can update asset status
+    target_asset_id = assets_list[0]["asset_id"]
+    update_asset_res = client.patch(f"/admin/assets/{target_asset_id}/status", json={
+        "working_status": "under_repair"
+    }, headers=auth_headers)
+    assert update_asset_res.status_code == 200
+
+
+def test_complaints_priority_update_and_filters():
+    """Verify authority change priority and my_rooms/escalated filters"""
+    auth_token = get_token("hod.cse@rvce.edu.in")
+    student_token = get_token("rahul.k@rvce.edu.in")
+    faculty_token = get_token("priya.sharma@rvce.edu.in")
+    auth_headers = {"Authorization": f"Bearer {auth_token}"}
+    student_headers = {"Authorization": f"Bearer {student_token}"}
+    faculty_headers = {"Authorization": f"Bearer {faculty_token}"}
+
+    # 1. Fetch complaints
+    comp_res = client.get("/complaints", headers=auth_headers)
+    assert comp_res.status_code == 200
+    assert len(comp_res.json()) > 0
+    cid = comp_res.json()[0]["complaint_id"]
+
+    # 2. Student cannot change priority (403)
+    prio_403 = client.patch(f"/complaints/{cid}/priority", json={"priority": "high"}, headers=student_headers)
+    assert prio_403.status_code == 403
+
+    # 3. Authority can change priority
+    prio_res = client.patch(f"/complaints/{cid}/priority", json={"priority": "high"}, headers=auth_headers)
+    assert prio_res.status_code == 200
+
+    # 4. Filter escalated complaints
+    esc_res = client.get("/complaints?escalated=true", headers=auth_headers)
+    assert esc_res.status_code == 200
+
+    # 5. Faculty my_rooms filter
+    my_rooms_res = client.get("/complaints?my_rooms=true", headers=faculty_headers)
+    assert my_rooms_res.status_code == 200
+
 
 

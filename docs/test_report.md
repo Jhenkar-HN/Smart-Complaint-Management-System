@@ -216,3 +216,4 @@ Evaluated against 30 natural, colloquial, typo-inclusive complaints connected to
 - [x] **Least Privilege Model**: API runs completely under `app_user` with restricted DML and `EXECUTE` privileges; root account restricted to migrations and seeding.
 - [x] **Resilience**: Simulated MongoDB outage verified non-fatal to core complaint workflows.
 - [x] **Security**: Parameterized queries immune to SQL injection; RBAC prevents student vertical and horizontal privilege escalation.
+
