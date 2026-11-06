@@ -9,7 +9,8 @@ import sys
 import pickle
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
+from rapidfuzz import fuzz, process
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 # Ensure backend directory is in python path
@@ -21,7 +22,10 @@ if backend_dir not in sys.path:
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from nlp.predict import suggest_complaint_details, load_model
+from nlp.predict import suggest_complaint_details, load_model, has_safety_hazard, detect_priority_by_keywords
+from nlp.train_priority import (
+    PRIORITY_DATA_PATH, RANDOM_STATE, build_pipeline, choose_hyperparameters, load_data, split_data,
+)
 
 
 def get_data_paths():
@@ -89,6 +93,56 @@ def evaluate_held_out_split(data_path: str, model_dir: str):
     }
 
 
+def _report_priority(name: str, y_true, y_pred):
+    labels = ["high", "medium", "low"]
+    print(f"\n--- {name}: accuracy {accuracy_score(y_true, y_pred) * 100:.1f}% "
+          f"({accuracy_score(y_true, y_pred, normalize=False)}/{len(y_true)}) ---")
+    print(classification_report(y_true, y_pred, labels=labels, digits=3, zero_division=0))
+    cm = pd.DataFrame(confusion_matrix(y_true, y_pred, labels=labels),
+                      index=[f"True: {l}" for l in labels], columns=[f"Pred: {l}" for l in labels])
+    print(cm.to_string())
+
+
+def evaluate_priority_split():
+    """Score priority methods on the 20% of data/priority_labelled.csv the model never saw"""
+    print("\n" + "=" * 70)
+    print(" 2. PRIORITY CLASSIFIER: HELD-OUT SPLIT OF data/priority_labelled.csv")
+    print("=" * 70)
+
+    df = load_data()
+    X_train, X_test, y_train, y_test = split_data(df)
+    print(f"Rows: {len(df)} {df['priority'].value_counts().to_dict()}  Train={len(X_train)} Test={len(X_test)}")
+
+    # A fresh model fitted on the training split only (the saved model has seen all rows)
+    params = choose_hyperparameters(X_train, y_train)
+    print(f"Settings chosen by 5-fold cross-validation on the training split: {params}")
+    model = build_pipeline().set_params(**params).fit(X_train, y_train)
+
+    ml_pred = list(model.predict(X_test))
+    combined = ["high" if has_safety_hazard(t) else p for t, p in zip(X_test, ml_pred)]
+    keywords = [detect_priority_by_keywords(t) for t in X_test]
+
+    _report_priority("Keyword rules only (old method)", y_test, keywords)
+    _report_priority("TF-IDF + Logistic Regression only", y_test, ml_pred)
+    _report_priority("Combined: model + safety rules (used by the API)", y_test, combined)
+
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    scores = cross_val_score(build_pipeline().set_params(**params), df["text"], df["priority"], cv=folds)
+    print(f"\n5-fold cross-validation, model only, all {len(df)} rows: "
+          f"{scores.mean() * 100:.1f}% +/- {scores.std() * 100:.1f}%")
+
+
+def check_for_leakage(samples: list):
+    """Report near-copies between the training file and the benchmark files, without printing them"""
+    train_texts = load_data()["text"].str.lower().tolist()
+    print("\nOverlap check (training rows vs benchmark rows, similarity >= 90):")
+    for path in samples:
+        if os.path.exists(path):
+            bench = pd.read_csv(path)["text"].str.lower().tolist()
+            near = sum(1 for b in bench if process.extractOne(b, train_texts, scorer=fuzz.ratio, score_cutoff=90))
+            print(f"  {os.path.basename(path)}: {near} of {len(bench)} benchmark rows have a near-copy in training")
+
+
 def evaluate_realistic_samples(samples_path: str):
     """Evaluate full NLP pipeline on a sample CSV benchmark"""
     filename = os.path.basename(samples_path)
@@ -127,6 +181,7 @@ def evaluate_realistic_samples(samples_path: str):
     total = len(df_samples)
 
     results = []
+    expected_priorities, predicted_priorities = [], []
 
     for idx, row in df_samples.iterrows():
         text = row['text']
@@ -140,6 +195,9 @@ def evaluate_realistic_samples(samples_path: str):
         pred_prio = str(pred['suggested_priority']).strip().lower()
         pred_room = str(pred.get('detected_room') or "").strip()
         pred_asset = str(pred.get('detected_asset') or "").strip()
+
+        expected_priorities.append(exp_prio)
+        predicted_priorities.append(pred_prio)
 
         is_cat_match = (pred_cat == exp_cat)
         is_prio_match = (pred_prio == exp_prio)
@@ -184,15 +242,16 @@ def evaluate_realistic_samples(samples_path: str):
     print(f"Room Entity Matching Accuracy:     {room_correct / total * 100:.1f}% ({room_correct}/{total})")
     print(f"Asset Entity Matching Accuracy:    {asset_correct / total * 100:.1f}% ({asset_correct}/{total})")
 
-    print("\nSample Predictions Detail (first 10):")
-    print("-" * 70)
-    for r in results[:10]:
-        print(f"Text:  {r['text']}")
-        print(f"  Cat:   {r['cat']}")
-        print(f"  Prio:  {r['prio']}")
-        print(f"  Room:  {r['room']}")
-        print(f"  Asset: {r['asset']}")
-        print()
+    # Counts only, so the rows themselves stay out of sight while the model is being worked on
+    labels = ["high", "medium", "low"]
+    keyword_preds = [detect_priority_by_keywords(t) for t in df_samples['text']]
+    print(f"Priority, old keyword rules on the same rows: "
+          f"{sum(k == e for k, e in zip(keyword_preds, expected_priorities))}/{total}")
+    for name, preds in (("combined model + safety rules", predicted_priorities), ("old keyword rules", keyword_preds)):
+        print(f"\nPriority confusion matrix, {name}:")
+        cm = pd.DataFrame(confusion_matrix(expected_priorities, preds, labels=labels),
+                          index=[f"True: {l}" for l in labels], columns=[f"Pred: {l}" for l in labels])
+        print(cm.to_string())
 
     return {
         "total": total,
@@ -207,6 +266,8 @@ def main():
     data_path, model_dir, samples_path = get_data_paths()
     holdout_path = os.path.join(project_root, "tests", "nlp_holdout.csv")
     evaluate_held_out_split(data_path, model_dir)
+    evaluate_priority_split()
+    check_for_leakage([samples_path, holdout_path])
     print("\n--- DEVELOPMENT BENCHMARK (tests/nlp_samples.csv) ---")
     evaluate_realistic_samples(samples_path)
     if os.path.exists(holdout_path):

@@ -166,6 +166,10 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
           ),
         );
       }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('AI suggestions are unavailable. Please choose the category and priority yourself.')),
+      );
     }
   }
 

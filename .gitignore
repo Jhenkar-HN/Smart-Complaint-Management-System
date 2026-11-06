@@ -29,6 +29,9 @@ app.log
 *.db
 *.sqlite
 
+# Backups
+backups/
+
 # Uploads
 backend/uploads/*
 !backend/uploads/.gitkeep

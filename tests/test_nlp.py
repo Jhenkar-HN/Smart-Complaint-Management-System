@@ -10,10 +10,12 @@ import pytest
 # Ensure backend is in path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backend")))
 
+from nlp import predict
 from nlp.predict import (
     load_model,
     predict_category,
     detect_priority,
+    has_safety_hazard,
     fuzzy_match_room,
     fuzzy_match_asset,
     suggest_complaint_details
@@ -67,6 +69,48 @@ def test_detect_priority_levels():
 
     # Low priority default
     assert detect_priority("Dust on table in room 101") == "low"
+
+
+@pytest.mark.parametrize("text", [
+    "Sparks are coming out of the socket",
+    "Smoke rising from the panel",
+    "Students trapped in the elevator",
+    "The lift has stopped between floors",
+    "Corridor is flooded near the stairs",
+    "Bare live wire hanging from the ceiling",
+    "It gives a mild shock when touched",
+    "Fan is not working and sparks came out",  # "not" here does not deny the sparks
+])
+def test_safety_words_always_force_high(text):
+    assert has_safety_hazard(text)
+    assert detect_priority(text) == "high"
+
+
+@pytest.mark.parametrize("text", [
+    "Firewall settings need updating",        # "fire" must match as a whole word
+    "Desk drawer is stuck",                   # stuck only matters for a lift
+    "No sparks or smoke, the socket is just loose",  # the hazard is denied
+    "Emergency exit sign needs dusting",
+    "Fan is not smoking but rattles a bit",
+])
+def test_safety_rule_avoids_false_alarms(text):
+    assert not has_safety_hazard(text)
+
+
+def test_priority_works_without_model_file(monkeypatch):
+    """Keyword rules take over if the priority model is missing"""
+    monkeypatch.setattr(predict, "_priority_model", None)
+    monkeypatch.setattr(predict, "_load_priority_model", lambda path: None)
+    assert detect_priority("Chair leg is broken and damaged") == "medium"
+    assert detect_priority("Dust on table in room 101") == "low"
+    assert detect_priority("Sparks from the socket") == "high"
+
+
+def test_priority_model_is_loaded_and_recognises_implicit_urgency():
+    """Sentences not in the training file, with no safety keyword, so the model decides"""
+    assert predict.model_status()["priority_model"] is True
+    assert detect_priority("Water pooling right under the main electrical board") == "high"
+    assert detect_priority("Please dust the notice board when convenient") == "low"
 
 
 def test_fuzzy_match_room():

@@ -449,25 +449,36 @@ PROJECT/
 ## 🤖 NLP Extension
 
 ### Features
-1. **Category Classification**: TF-IDF + Logistic Regression
-2. **Priority Detection**: Keyword-based urgency detection
+1. **Category Classification**: TF-IDF + Logistic Regression (6 categories)
+2. **Priority Suggestion**: TF-IDF + Logistic Regression, plus safety rules that can only raise a result to high
 3. **Room/Asset Detection**: Fuzzy string matching with rapidfuzz
 
+These are suggestions: the user reviews them before submitting. Set `NLP_ENABLED=false` in `.env` to switch them off; complaints can still be filed by hand.
+
+### Honest accuracy (full detail in `docs/test_report.md`)
+| Metric | Fresh hold-out (`tests/nlp_holdout.csv`, 30 rows) |
+|---|---:|
+| Category | 93.3% (28/30) |
+| Priority | **63.3% (19/30), the same as before the classifier was added** |
+| Room | 100.0% (30/30) |
+| Asset | 93.3% (28/30) |
+
+The priority classifier scored 80.0% on a held-out split of its own training file (the keyword rules scored 41.7% there), but did not raise the overall hold-out score. It catches more high and medium complaints and rates many low ones too high. All training data is synthetic.
+
 ### Training
-```bash
-cd backend
-python -m nlp.train
+```powershell
+& "backend\venv\Scripts\python.exe" backend\nlp\train.py
 ```
+This trains both models from `data/complaints_labelled.csv` (415 rows) and `data/priority_labelled.csv` (297 rows).
 
 ### Evaluation
-- Training data: 200+ labelled complaints
-- Test split: 80/20
-- Metrics: Accuracy, precision, recall, F1-score per category
-- See `nlp/evaluate.py` for confusion matrix
+```powershell
+& "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
+```
 
 ### Usage
-- **API**: `POST /nlp/suggest` with complaint text
-- **Mobile**: "Suggest" button on complaint form
+- **API**: `POST /nlp/suggest` with complaint text; `GET /nlp/health` shows which models are loaded
+- **Mobile**: "Suggest" button on the complaint form
 
 ---
 

@@ -1,13 +1,15 @@
 """
 NLP Module for complaint text analysis
 - Category classification using TF-IDF + Logistic Regression
-- Priority detection using keyword rules
+- Priority detection using a TF-IDF + Logistic Regression model, with safety rules that can only
+  raise the result to high (keyword rules alone are the fallback if the model file is missing)
 - Room and asset name fuzzy matching
 """
 
 import pickle
 import os
 import logging
+import re
 from typing import Optional, Tuple
 from rapidfuzz import fuzz
 import numpy as np
@@ -17,16 +19,28 @@ logger = logging.getLogger(__name__)
 # Global model storage
 _classifier = None
 _vectorizer = None
+_priority_model = None
 
 
 DEFAULT_MODEL_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "models"))
+
+
+def _load_priority_model(model_path: str):
+    global _priority_model
+    path = os.path.join(model_path, "priority_classifier.pkl")
+    if _priority_model is None and os.path.exists(path):
+        try:
+            with open(path, 'rb') as f:
+                _priority_model = pickle.load(f)["model"]
+        except Exception as e:
+            logger.error(f"Error loading priority model: {e}")
 
 
 def load_model(model_path: str = None):
     """Load trained NLP model"""
     global _classifier, _vectorizer
 
-    if _classifier is not None and _vectorizer is not None:
+    if _classifier is not None and _vectorizer is not None and _priority_model is not None:
         return
 
     if model_path is None:
@@ -40,6 +54,11 @@ def load_model(model_path: str = None):
             if os.path.exists(os.path.join(candidate, "classifier.pkl")):
                 model_path = candidate
                 break
+
+    _load_priority_model(model_path)
+
+    if _classifier is not None and _vectorizer is not None:
+        return
 
     try:
         vectorizer_path = os.path.join(model_path, "vectorizer.pkl")
@@ -64,7 +83,10 @@ def load_model(model_path: str = None):
 def model_status() -> dict:
     """Which models are available (used by GET /nlp/health)"""
     load_model()
-    return {"category_model": _classifier is not None and _vectorizer is not None}
+    return {
+        "category_model": _classifier is not None and _vectorizer is not None,
+        "priority_model": _priority_model is not None,
+    }
 
 
 def predict_category(text: str) -> Tuple[str, float]:
@@ -75,7 +97,7 @@ def predict_category(text: str) -> Tuple[str, float]:
         Tuple of (category_name, confidence)
     """
     if _classifier is None or _vectorizer is None:
-        return "electrical", 0.5  # Default fallback
+        return "electrical", 0.0  # No model: confidence 0 says this is not a real prediction
 
     try:
         # Vectorize text
@@ -90,12 +112,59 @@ def predict_category(text: str) -> Tuple[str, float]:
 
     except Exception as e:
         logger.error(f"Error predicting category: {e}")
-        return "electrical", 0.5
+        return "electrical", 0.0
+
+
+# Phrases that always mean high priority, whatever the model says. These can only raise a
+# prediction: a complaint describing one of these hazards must not be ranked low by a model
+# trained on a few hundred sentences. Word boundaries stop "fire" matching "firewall".
+_SAFETY_PATTERNS = [re.compile(p) for p in (
+    r"\bfire\b", r"\bsmok(e|es|ing)\b", r"\bspark(s|ed|ing)?\b", r"\bshort circuit\b",
+    r"\belectric(al)? shocks?\b", r"\b(gives?|giving|got) (a |an )?([a-z]+ )?(shock|shocks|jolt)\b",
+    r"\b(burning|burnt) (smell|odou?r)\b", r"\bgas (leak|smell)\b", r"\bsmells? of (gas|lpg)\b",
+    r"\bexposed (live )?(wire|wires|wiring|cable|cables)\b", r"\blive wires?\b",
+    r"\btrapped\b", r"\b(lift|elevator)\b.*\b(stuck|stopped|trapped)\b",
+    r"\b(stuck|trapped)\b.*\b(lift|elevator)\b", r"\bpipe burst\b", r"\bflood(ed|ing)\b",
+    r"\bsewage\b.*\b(overflow|overflowing|backing up|spreading|flood)", r"\bemergency\b(?! exit)",
+)]
+# "no sparks", "not a fire": the hazard word is being denied, so the rule does not apply
+_NEGATION = re.compile(r"\b(no|not|without|never)\s+(?:\w+\s+)?(?:or\s+)?$")
+
+
+def has_safety_hazard(text: str) -> bool:
+    """True if the text mentions a safety hazard, unless the mention is negated."""
+    text_lower = text.lower()
+    for pattern in _SAFETY_PATTERNS:
+        for match in pattern.finditer(text_lower):
+            if not _NEGATION.search(text_lower[:match.start()]):
+                return True
+    return False
 
 
 def detect_priority(text: str) -> str:
     """
-    Detect priority based on urgent and medium severity keywords
+    Suggest a priority: safety rules first, then the trained model.
+    Falls back to keyword rules when the model file is missing.
+
+    Returns:
+        Priority: 'high', 'medium', or 'low'
+    """
+    if has_safety_hazard(text):
+        return 'high'
+
+    load_model()
+    if _priority_model is not None:
+        try:
+            return str(_priority_model.predict([text])[0])
+        except Exception as e:
+            logger.error(f"Error predicting priority: {e}")
+
+    return detect_priority_by_keywords(text)
+
+
+def detect_priority_by_keywords(text: str) -> str:
+    """
+    Original keyword-only method, kept as the fallback and as the evaluation baseline.
 
     Returns:
         Priority: 'high', 'medium', or 'low'

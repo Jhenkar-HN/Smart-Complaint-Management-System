@@ -221,7 +221,7 @@
 - **Inference**: predict.py with loaded models
 - **Features**:
   1. Category classification (6 categories)
-  2. Priority detection (keyword-based urgency)
+  2. Priority suggestion (TF-IDF + Logistic Regression, safety rules can only raise it to high)
   3. Fuzzy room/asset matching (rapidfuzz)
 - **Storage**: Model files in nlp/models/, results in MongoDB
 

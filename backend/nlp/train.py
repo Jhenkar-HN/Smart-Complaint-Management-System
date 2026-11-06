@@ -113,6 +113,12 @@ if __name__ == '__main__':
     # Train model
     accuracy, report = train_model(df)
 
+    # Train the priority classifier on its own dataset
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from train_priority import train_and_save
+    print(f"Priority model settings: {train_and_save()}")
+
     print("\n" + "="*60)
     print("NLP Model Training Complete")
     print("="*60)
