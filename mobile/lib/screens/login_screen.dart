@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
 import '../providers/auth_provider.dart';
+import '../services/api_service.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -64,45 +65,74 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showApiSettingsDialog() {
     final controller = TextEditingController(text: ApiConfig.baseUrl);
+    String? testResult;
+    bool testPassed = false;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('API Base URL Configuration'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Auto-detected based on runtime platform (Web: localhost:8000, Android: 10.0.2.2:8000).',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('API Base URL Configuration'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Physical phone: enter the laptop's Wi-Fi IP, for example 192.168.1.5:8000. "
+                'The phone and laptop must be on the same Wi-Fi. '
+                'Emulator: 10.0.2.2:8000. Browser: localhost:8000.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Base URL',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (testResult != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  testResult!,
+                  style: TextStyle(fontSize: 12, color: testPassed ? Colors.green.shade800 : Colors.red.shade700),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final url = ApiConfig.normalize(controller.text) ?? ApiConfig.baseUrl;
+                setDialogState(() => testResult = 'Testing $url ...');
+                final problem = await ApiService.testConnection(url);
+                setDialogState(() {
+                  testPassed = problem == null;
+                  testResult = problem ?? 'Connected to $url';
+                });
+              },
+              child: const Text('Test'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                await ApiConfig.saveCustomBaseUrl(controller.text);
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                if (!mounted) return;
+                setState(() {});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('API URL set to: ${ApiConfig.baseUrl}')),
+                );
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              ApiConfig.customBaseUrl = controller.text.trim();
-              Navigator.pop(ctx);
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('API URL set to: ${ApiConfig.baseUrl}')),
-              );
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }
@@ -125,6 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text(auth.errorMessage ?? 'Login failed'),
           backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 6),
         ),
       );
     }
@@ -139,6 +170,8 @@ class _LoginScreenState extends State<LoginScreen> {
       appBar: AppBar(
         title: const Text('RVCE Campus Complaints'),
         backgroundColor: Colors.transparent,
+        // The app bar theme uses white text, which disappears on this light page
+        foregroundColor: const Color(0xFF1E3A8A),
         elevation: 0,
         actions: [
           IconButton(

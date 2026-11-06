@@ -15,6 +15,9 @@ import 'storage_service.dart';
 class ApiService {
   static http.Client client = http.Client();
 
+  // A wrong IP address on a phone otherwise hangs for about a minute before failing
+  static const _connectTimeout = Duration(seconds: 8);
+
   static Future<Map<String, String>> _headers({bool needsAuth = true}) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
@@ -38,23 +41,45 @@ class ApiService {
   // --- AUTH ---
   static Future<Map<String, dynamic>> login(String email, String password) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/auth/login');
-    final response = await client.post(
-      url,
-      headers: await _headers(needsAuth: false),
-      body: jsonEncode({'email': email.trim(), 'password': password}),
-    );
+    try {
+      final response = await client
+          .post(
+            url,
+            headers: await _headers(needsAuth: false),
+            body: jsonEncode({'email': email.trim(), 'password': password}),
+          )
+          .timeout(_connectTimeout);
 
-    if (response.statusCode == 200) {
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final token = data['access_token'] as String;
+        final userJson = jsonEncode(data['user']);
+        await StorageService.saveToken(token);
+        await StorageService.saveUserData(userJson);
+        return {'success': true, 'user': AppUser.fromJson(data['user'])};
+      } else {
+        final err = jsonDecode(response.body);
+        final msg = err['detail'] ?? 'Login failed (${response.statusCode})';
+        return {'success': false, 'error': msg.toString()};
+      }
+    } catch (e) {
+      debugPrint('login error: $e');
+      return {
+        'success': false,
+        'error': 'Cannot reach the server at ${ApiConfig.baseUrl}. Check the server URL (gear icon, top right).',
+      };
+    }
+  }
+
+  /// Used by the server URL dialog. Returns null if the server answers, otherwise the problem.
+  static Future<String?> testConnection(String baseUrl) async {
+    try {
+      final response = await client.get(Uri.parse('$baseUrl/health')).timeout(_connectTimeout);
       final data = jsonDecode(response.body);
-      final token = data['access_token'] as String;
-      final userJson = jsonEncode(data['user']);
-      await StorageService.saveToken(token);
-      await StorageService.saveUserData(userJson);
-      return {'success': true, 'user': AppUser.fromJson(data['user'])};
-    } else {
-      final err = jsonDecode(response.body);
-      final msg = err['detail'] ?? 'Login failed (${response.statusCode})';
-      return {'success': false, 'error': msg.toString()};
+      if (data is Map && data['mysql'] == true) return null;
+      return 'Server responded, but its database is not ready (HTTP ${response.statusCode}).';
+    } catch (e) {
+      return 'No response from $baseUrl. Check the IP address, the Wi-Fi network and the firewall rule.';
     }
   }
 
@@ -77,7 +102,7 @@ class ApiService {
           'role': role.toLowerCase().trim(),
           'password': password,
         }),
-      );
+      ).timeout(_connectTimeout);
 
       if (response.statusCode == 201) {
         return {'success': true, 'message': 'Registration successful'};
@@ -94,12 +119,16 @@ class ApiService {
   static Future<AppUser?> getCurrentUser() async {
     final url = Uri.parse('${ApiConfig.baseUrl}/auth/me');
     try {
-      final response = await client.get(url, headers: await _headers());
+      final response = await client.get(url, headers: await _headers()).timeout(_connectTimeout);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final user = AppUser.fromJson(data);
         await StorageService.saveUserData(jsonEncode(data));
         return user;
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        // Token expired or account disabled: forget the session and show the login screen
+        await StorageService.clearAll();
       }
     } catch (e) {
       debugPrint('getCurrentUser error: $e');

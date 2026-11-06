@@ -8,10 +8,14 @@ import '../services/storage_service.dart';
 class AuthProvider extends ChangeNotifier {
   AppUser? _user;
   bool _isLoading = true;
+  bool _isInitializing = true;
   String? _errorMessage;
 
   AppUser? get user => _user;
   bool get isLoading => _isLoading;
+
+  /// True only while the app checks for a saved session at startup.
+  bool get isInitializing => _isInitializing;
   bool get isAuthenticated => _user != null;
   String? get errorMessage => _errorMessage;
 
@@ -44,6 +48,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     _isLoading = false;
+    _isInitializing = false;
     notifyListeners();
   }
 
@@ -70,6 +75,7 @@ class AuthProvider extends ChangeNotifier {
   void setUserForTesting(AppUser? user) {
     _user = user;
     _isLoading = false;
+    _isInitializing = false;
     notifyListeners();
   }
 

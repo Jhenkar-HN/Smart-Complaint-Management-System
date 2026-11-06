@@ -207,18 +207,18 @@ cd mobile
 # 1. Fetch Flutter dependencies
 flutter pub get
 
-# 2. Static Analysis (Zero issues)
+# 2. Static Analysis
 flutter analyze
 
-# 3. Run Widget & Unit Tests (12 tests covering all screens)
+# 3. Run Widget & Unit Tests
 flutter test
 
 # 4. Configure Target Backend API URL:
-# - In Debug mode on LoginScreen, click the settings gear (top right) to dynamically update the API URL.
+# - On the login screen, tap the settings gear (top right), then Test and Save. It is remembered.
 # - Defaults in mobile/lib/config.dart:
-#     - Chrome / Web / Windows: http://localhost:8000
-#     - Android Emulator:       http://10.0.2.2:8000
-#     - Physical Phone:         http://<host-pc-lan-ip>:8000
+#     - Chrome / Web: http://localhost:8000
+#     - Android (emulator address): http://10.0.2.2:8000
+#     - Physical Phone: set the laptop's Wi-Fi IP with the gear icon (see below)
 
 # 5. Run the Application:
 # Launch on Chrome / Web:
@@ -233,24 +233,49 @@ flutter run -d android
 
 #### Android SDK Setup & Building the APK
 
-If `flutter doctor` reports `[X] Android toolchain - Unable to locate Android SDK`:
-1. **Install Android Studio**:
-   - Download installer from [https://developer.android.com/studio](https://developer.android.com/studio).
-   - Follow standard setup to install Android SDK and Platform Tools.
-2. **Install Command-line Tools**:
-   - Open Android Studio -> **More Actions / Settings** -> **SDK Manager** -> **SDK Tools** tab.
-   - Check **Android SDK Command-line Tools (latest)** and click **Apply**.
-3. **Accept Android Licenses**:
+**Status:** the APK has **not** been built on the development machine, because `flutter doctor` reports `Unable to locate Android SDK`. The Gradle configuration, the Firebase plugins and running on a phone are therefore unverified. The Dart code compiles, the Flutter tests pass, and the app has been run as a web build against the live API.
+
+To build it:
+
+1. Install **Android Studio** from https://developer.android.com/studio. On first launch, choose the *Standard* setup, which installs the Android SDK, Platform Tools and an emulator.
+2. In Android Studio, open **More Actions > SDK Manager > SDK Tools**, tick **Android SDK Command-line Tools (latest)**, and click **Apply**.
+3. Accept the licences:
    ```powershell
    flutter doctor --android-licenses
    ```
-4. **Build Debug APK**:
+4. Run `flutter doctor -v` and confirm that **Android toolchain** has a tick. If the SDK is in a custom folder, run `flutter config --android-sdk <path>`.
+5. Build:
    ```powershell
    cd mobile
    flutter build apk --debug
    ```
-   The output APK will be generated at:
-   `mobile/build/app/outputs/flutter-apk/app-debug.apk`
+   The APK is written to `mobile/build/app/outputs/flutter-apk/app-debug.apk`. The first build downloads Gradle and SDK parts and can take 10 minutes or more.
+
+If the build fails:
+- **Java version errors:** the Java on this machine's PATH is Java 8, and Gradle needs 17 or newer. Point Flutter at the JDK that comes with Android Studio:
+  ```powershell
+  flutter config --jdk-dir "C:\Program Files\Android\Android Studio\jbr"
+  ```
+- **Path errors:** the project folder has a space in it (`5th SEM`), which some native build tools handle badly. Copy the project to a path with no spaces, such as `C:\campus`, and build there.
+
+#### Running on a Physical Phone (Same Wi-Fi)
+
+1. **Find the laptop's Wi-Fi IP.** `start_all.ps1` prints it, or run `ipconfig` and use the IPv4 address under *Wireless LAN adapter Wi-Fi*. Ignore virtual adapters such as VirtualBox (`192.168.56.x`).
+2. **Allow port 8000 through Windows Firewall, once.** Run this in PowerShell **as Administrator**:
+   ```powershell
+   New-NetFirewallRule -DisplayName "Smart Campus API 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+   ```
+   Then set the Wi-Fi network to **Private** in Windows Settings > Network & internet > Wi-Fi > your network. On a network that must stay Public, use `-Profile Any` and remove the rule afterwards.
+3. **Check from the phone's browser** that `http://<laptop-ip>:8000/health` shows `"status":"healthy"`. If this fails, the app will fail too, so fix this first.
+4. **Install the APK.** Copy `app-debug.apk` to the phone and open it (allow installing from this source), or connect by USB and run `flutter install`.
+5. **Set the server in the app.** On the login screen tap the gear icon (top right), enter the laptop's IP (for example `192.168.1.5`; `http://` and port `8000` are added for you), tap **Test**, then **Save**. The setting is remembered.
+
+The API listens on `0.0.0.0:8000`, so it accepts connections from the local network. Campus Wi-Fi often blocks devices from reaching each other (client isolation). If the check in step 3 fails on campus Wi-Fi, use a **phone hotspot** instead: connect the laptop to the hotspot and use the IP it gets there. The IP changes between networks, so set it again in the app.
+
+Removing the firewall rule later:
+```powershell
+Remove-NetFirewallRule -DisplayName "Smart Campus API 8000"
+```
 
 ---
 
