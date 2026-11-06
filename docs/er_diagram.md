@@ -18,6 +18,7 @@ erDiagram
     USERS ||--o{ STATUS_HISTORY : changes
     USERS ||--o{ FACULTY : "is_a"
     USERS ||--o{ DEVICE_TOKEN : owns
+    USERS ||--o{ AUDIT_LOG : generates
     
     FACULTY }o--|| ROOM : "seated_in"
     
@@ -37,12 +38,14 @@ erDiagram
         string name UK
         int total_floors
         boolean has_lift
+        datetime created_at
     }
     
     FLOOR {
         int floor_id PK
         int building_id FK
         int floor_no
+        datetime created_at
     }
     
     ROOM {
@@ -53,6 +56,7 @@ erDiagram
         enum type
         int capacity
         int incharge_id FK
+        datetime created_at
     }
     
     ASSET {
@@ -62,6 +66,7 @@ erDiagram
         enum category
         date installation_date
         enum working_status
+        datetime created_at
     }
     
     ROLE {
@@ -77,6 +82,7 @@ erDiagram
         string password_hash
         int role_id FK
         enum status
+        datetime created_at
     }
     
     FACULTY {
@@ -90,6 +96,7 @@ erDiagram
         int user_id FK
         string token
         enum platform
+        datetime updated_at
     }
     
     COMPLAINT_CATEGORY {
@@ -169,24 +176,24 @@ erDiagram
 
 #### BUILDING
 Campus buildings containing floors and rooms.
-- **Attributes**: building_id (PK), name (unique), total_floors, has_lift
+- **Attributes**: building_id (PK), name (unique), total_floors, has_lift, created_at
 - **Relationships**: Contains multiple floors
 
 #### FLOOR
 Individual floors within buildings.
-- **Attributes**: floor_id (PK), building_id (FK), floor_no
+- **Attributes**: floor_id (PK), building_id (FK), floor_no, created_at
 - **Relationships**: Belongs to one building, contains multiple rooms
 - **Constraint**: UNIQUE(building_id, floor_no)
 
 #### ROOM
 Physical rooms (labs, classrooms, staff rooms, washrooms, lifts, staircases).
-- **Attributes**: room_id (PK), floor_id (FK), room_no, name, type, capacity, incharge_id (FK to users)
+- **Attributes**: room_id (PK), floor_id (FK), room_no, name, type, capacity, incharge_id (FK to users), created_at
 - **Relationships**: Located on one floor, contains multiple assets, optionally has one faculty in-charge
 - **Constraint**: UNIQUE(floor_id, room_no)
 
 #### ASSET
 Equipment and fixtures within rooms.
-- **Attributes**: asset_id (PK), room_id (FK), name, category, installation_date, working_status
+- **Attributes**: asset_id (PK), room_id (FK), name, category, installation_date, working_status, created_at
 - **Relationships**: Located in one room, can have multiple complaints
 - **Categories**: electrical, network, furniture, equipment, plumbing
 
@@ -199,7 +206,7 @@ Fixed user roles in the system.
 
 #### USERS
 System users with authentication credentials.
-- **Attributes**: user_id (PK), name, email (unique), identifier (unique USN/Employee ID), password_hash, role_id (FK), status
+- **Attributes**: user_id (PK), name, email (unique), identifier (unique USN/Employee ID), password_hash, role_id (FK), status, created_at
 - **Relationships**: Has one role, can report complaints, be assigned complaints, change statuses
 
 #### FACULTY
@@ -210,7 +217,7 @@ Specialization of users for faculty members.
 
 #### DEVICE_TOKEN
 FCM tokens for push notifications (multi-device support).
-- **Attributes**: token_id (PK), user_id (FK), token, platform
+- **Attributes**: token_id (PK), user_id (FK), token, platform, updated_at
 - **Relationships**: Belongs to one user
 - **Note**: Separate table maintains 1NF (one user can have multiple devices)
 
@@ -295,7 +302,7 @@ System-wide audit trail.
 2. **Asset-Room Consistency**: Asset must belong to the specified room (trigger validation)
 3. **Assignment Validity**: Only active maintenance_staff can be assigned (procedure validation)
 4. **Feedback Timing**: Feedback only allowed on resolved complaints
-5. **Escalation**: Automatic escalation based on priority and age (event scheduler)
+5. **Escalation**: Automatic escalation based on priority and age via MySQL Event Scheduler (`evt_escalation_check` runs every 30 minutes, calling `run_escalation_check()`; condition: `TIMESTAMPDIFF(HOUR, created_at, NOW()) > ep.max_hours * (c.escalation_level + 1)`)
 6. **Asset Status Sync**: Asset marked faulty on complaint creation, restored when all complaints closed
 7. **Single Active Assignment**: is_active flag ensures only one active assignment per complaint
 

@@ -272,15 +272,15 @@ Direct relationships, no transitive dependencies.
 
 ### Core Tables
 
-1. **building** (building_id, name, total_floors, has_lift)
-2. **floor** (floor_id, building_id, floor_no)
-3. **room** (room_id, floor_id, room_no, name, type, capacity, incharge_id)
-4. **asset** (asset_id, room_id, name, category, installation_date, working_status)
+1. **building** (building_id, name, total_floors, has_lift, created_at)
+2. **floor** (floor_id, building_id, floor_no, created_at)
+3. **room** (room_id, floor_id, room_no, name, type, capacity, incharge_id, created_at)
+4. **asset** (asset_id, room_id, name, category, installation_date, working_status, created_at)
 
 ### User Tables
 
 5. **role** (role_id, role_name)
-6. **users** (user_id, name, email, identifier, password_hash, role_id, status)
+6. **users** (user_id, name, email, identifier, password_hash, role_id, status, created_at)
 7. **faculty** (user_id, designation, staffroom_id)
 8. **device_token** (token_id, user_id, token, platform, updated_at)
 

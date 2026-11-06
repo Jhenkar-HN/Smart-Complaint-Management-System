@@ -360,3 +360,39 @@ def test_escalation_via_run_escalation_check(db_conn):
     cursor.close()
 
 
+def test_app_user_cannot_update_or_delete_status_history():
+    """Security verification: app_user must NOT have UPDATE or DELETE privileges on status_history"""
+    app_conn = mysql.connector.connect(
+        host=os.environ.get('MYSQL_HOST', 'localhost'),
+        user=os.environ.get('MYSQL_USER', 'app_user'),
+        password=os.environ.get('MYSQL_PASSWORD', 'app_password_change_me'),
+        database=os.environ.get('MYSQL_DATABASE', 'campus_complaint_db'),
+        autocommit=False
+    )
+    cursor = app_conn.cursor(dictionary=True)
+
+    # 1. SELECT must succeed
+    cursor.execute("SELECT history_id FROM status_history LIMIT 1")
+    row = cursor.fetchone()
+    assert row is not None, "Need at least one status_history record"
+    hid = row['history_id']
+
+    # 2. UPDATE must be denied by MySQL permissions
+    with pytest.raises(mysql.connector.Error) as exc_update:
+        cursor.execute("UPDATE status_history SET remarks = 'tampered' WHERE history_id = %s", (hid,))
+        app_conn.commit()
+    assert "command denied" in str(exc_update.value).lower(), f"Expected command denied, got: {exc_update.value}"
+    app_conn.rollback()
+
+    # 3. DELETE must be denied by MySQL permissions
+    with pytest.raises(mysql.connector.Error) as exc_delete:
+        cursor.execute("DELETE FROM status_history WHERE history_id = %s", (hid,))
+        app_conn.commit()
+    assert "command denied" in str(exc_delete.value).lower(), f"Expected command denied, got: {exc_delete.value}"
+    app_conn.rollback()
+
+    cursor.close()
+    app_conn.close()
+
+
+

@@ -17,8 +17,8 @@ stateDiagram-v2
     
     in_progress --> resolved: Staff Marks Complete
     
-    resolved --> closed: Reporter Accepts (rating ≥ 4)
-    resolved --> reopened: Reporter Rejects (rating < 4)
+    resolved --> closed: Reporter Accepts (accept=true)
+    resolved --> reopened: Reporter Rejects (accept=false)
     
     reopened --> assigned: Admin/Authority Reassigns
     
@@ -48,13 +48,13 @@ stateDiagram-v2
     end note
     
     note right of reopened
-        Feedback rating < 4
+        Feedback accept=false
         Issue not satisfactory
         Re-enters workflow
     end note
     
     note right of closed
-        Feedback rating ≥ 4
+        Feedback accept=true
         Asset status restored if
         no other open complaints
     end note
@@ -103,14 +103,14 @@ stateDiagram-v2
   - Awaits reporter feedback
   - Resolution time recorded
 - **Exit Conditions**:
-  - Reporter accepts (rating ≥ 4) → `closed`
-  - Reporter rejects (rating < 4) → `reopened`
+  - Reporter accepts (`accept = true`, typically rating ≥ 4) → `closed`
+  - Reporter rejects (`accept = false`, typically rating < 4) → `reopened`
 - **Note**: Can remain in this state if reporter doesn't give feedback
 
 ### 5. **reopened**
-- **Entry**: Reporter rejects resolution (rating < 4)
+- **Entry**: Reporter rejects resolution (`accept = false`)
 - **Characteristics**:
-  - Feedback stored with low rating
+  - Feedback stored with rating and comments
   - Comment explains dissatisfaction
   - Re-enters assignment workflow
   - Tracked separately in analytics
@@ -118,9 +118,9 @@ stateDiagram-v2
 - **Impact**: Counts as negative performance metric for staff
 
 ### 6. **closed** (Final State)
-- **Entry**: Reporter accepts resolution (rating ≥ 4)
+- **Entry**: Reporter accepts resolution (`accept = true`)
 - **Characteristics**:
-  - Feedback stored with positive rating
+  - Feedback stored with rating and comments
   - `closed_at` timestamp recorded
   - Asset status restored to 'working' if no other open complaints (trigger)
   - Resolution time finalized for analytics
@@ -139,8 +139,8 @@ stateDiagram-v2
 | **assigned** | in_progress | Staff starts work |
 | **assigned** | assigned | Reassignment (new staff) |
 | **in_progress** | resolved | Staff completes work |
-| **resolved** | closed | Feedback: accept (rating ≥ 4) |
-| **resolved** | reopened | Feedback: reject (rating < 4) |
+| **resolved** | closed | Feedback: accept (`accept = true`) |
+| **resolved** | reopened | Feedback: reject (`accept = false`) |
 | **reopened** | assigned | Admin/authority reassigns |
 
 ### Invalid Transitions (Rejected by Trigger)
@@ -164,10 +164,10 @@ closed → *                 -- Cannot exit terminal state
 ## Automatic State Changes
 
 ### 1. Escalation (No State Change)
-- **Trigger**: Complaint exceeds `escalation_policy.max_hours` for its priority
+- **Trigger**: Complaint exceeds `escalation_policy.max_hours * (c.escalation_level + 1)` for its priority
 - **Action**: Increment `escalation_level`, log to `escalation_log`, notify authority
 - **State**: Remains in current state (registered/assigned/in_progress)
-- **Implementation**: MySQL Event Scheduler runs `evt_escalation_check` every 30 minutes
+- **Implementation**: MySQL Event Scheduler runs `evt_escalation_check` every 30 minutes calling `run_escalation_check()`
 
 ### 2. Asset Status Sync
 - **Trigger**: Complaint state changes
@@ -218,9 +218,9 @@ Escalation levels are orthogonal to complaint state:
 
 ```
 Escalation Level 0: Normal (no escalation)
-Escalation Level 1: First escalation (priority dependent: high=48h, medium=96h, low=168h)
-Escalation Level 2: Second escalation (manual intervention required)
-Escalation Level 3+: Critical (HOD/Dean involvement)
+Escalation Level 1: First escalation (exceeds max_hours * 1: high=48h, medium=96h, low=168h)
+Escalation Level 2: Second escalation (exceeds max_hours * 2: high=96h, medium=192h, low=336h)
+Escalation Level 3+: Further tier escalation (exceeds max_hours * (level + 1))
 ```
 
 **Query**: Escalated complaints can be in any state (registered, assigned, in_progress)
@@ -278,7 +278,7 @@ Total: 58 hours
 1. registered        (Reporter creates, priority=high) t=0h
 2. assigned          (Admin assigns)                    t=1h
 3. in_progress       (Staff starts)                     t=6h
-4. [ESCALATED to level 1]                              t=48h (exceeds 48h for high)
+4. [ESCALATED to level 1]                              t=48h (exceeds max_hours*(0+1) = 48h for high)
 5. resolved          (Staff finally completes)          t=52h
 6. closed            (Reporter accepts)                 t=54h
 Total: 54 hours, escalation level: 1

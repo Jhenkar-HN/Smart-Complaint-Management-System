@@ -17,6 +17,8 @@ htmlcov/
 # FastAPI
 app.log
 *.log
+*.pid
+.api.pid
 
 # Environment
 .env

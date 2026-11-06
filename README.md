@@ -35,30 +35,52 @@ A comprehensive mobile-first complaint management system for campus facilities w
 ### ER Model & Normalization
 - **ER Diagram**: See `docs/er_diagram.md`
 - **3NF Decomposition**: See `docs/normalization.md`
-- **Schema**: `sql/schema.sql` with 20+ tables in 3NF with full referential integrity
+- **Schema**: `sql/schema.sql` with 16 tables in 3NF with full referential integrity (plus 4 MongoDB collections for logs/metadata)
 
 ### SQL Features Demonstrated
-✅ **DDL**: Tables with PKs, FKs, UNIQUEs, CHECKs, ENUMs, ON DELETE rules  
+✅ **DDL**: 16 tables with PKs, FKs, UNIQUEs, CHECKs, ENUMs, ON DELETE rules  
 ✅ **Triggers**: 6 triggers (status validation, audit trail, asset status sync)  
 ✅ **Stored Procedures**: 4 procedures with transactions and error handling  
-✅ **Events**: MySQL Event Scheduler for automatic escalation  
+✅ **Events**: MySQL Event Scheduler for automatic escalation (every 30 mins)  
 ✅ **Views**: 7 views for analytics and reporting  
 ✅ **Indexes**: 15+ indexes with EXPLAIN analysis  
 ✅ **Transactions**: ACID compliance with rollback on error  
-✅ **Security**: Least-privilege user accounts (app_user, migration_admin, readonly_user)
+✅ **Security**: Least-privilege user accounts (`app_user` on localhost only, migration_admin, readonly_user)
 
 ---
 
 ## 🚀 Quick Start
 
+### ⚡ One-Click Service Startup & Shutdown (Windows PowerShell)
+
+We provide turnkey PowerShell scripts that manage the entire service stack:
+
+```powershell
+# 1. Start MongoDB (detached), verify MySQL & Event Scheduler, start FastAPI on 0.0.0.0:8000, and print health check:
+.\start_all.ps1
+
+# 2. Stop FastAPI backend and MongoDB cleanly:
+.\stop_all.ps1
+```
+
+**Key behaviors of `start_all.ps1`**:
+- **MongoDB**: Launches `mongod.exe` with `--dbpath "C:\Users\jhenk\mongodb\data"` via detached WMI process. **Survives terminal closure** so you can run it from a fresh terminal and close the window without killing the database daemon.
+- **MySQL & Event Scheduler**: Validates MySQL connectivity and verifies `event_scheduler = ON` (automatically turns it ON and executes `SET PERSIST event_scheduler = ON` if needed).
+- **FastAPI**: Starts backend on `0.0.0.0:8000`, polls `/health`, and prints formatted health JSON confirming `status: healthy`, `mysql: true`, and `mongodb: true`.
+
+---
+
 ### Prerequisites
 - Python 3.11+
-- MySQL 8.0
+- MySQL 8.0+
 - MongoDB 6.0+
 - Flutter SDK 3.0+ (for mobile app)
 - Git
 
-### Option 1: Docker Setup (Recommended)
+### Option 1: One-Click PowerShell (Recommended on Windows)
+Simply execute `.\start_all.ps1`. When finished testing, run `.\stop_all.ps1`.
+
+### Option 2: Docker Setup
 
 ```bash
 # Clone repository
@@ -265,12 +287,15 @@ mysql -u root -p campus_complaint_db < sql/demo_queries.sql
 ```
 
 ### Run Tests & Verification
-Run the complete automated test suite (29 tests covering API, RBAC, SQLi, uploads, triggers, procedures, rollback atomicity, escalation, and NLP):
+Run the complete automated test suite (32 unit/integration tests and live end-to-end integration covering all 5 roles, RBAC 403s, full lifecycle, reopen workflow, and automatic escalation):
 ```powershell
-# Run full pytest suite
+# 1. Run full pytest suite (32 tests)
 & "backend\venv\Scripts\python.exe" -m pytest -v
 
-# Run NLP evaluation metrics (held-out split & 30-sample realistic benchmark)
+# 2. Run live End-to-End integration test (against running API)
+& "backend\venv\Scripts\python.exe" tests\e2e_live.py
+
+# 3. Run NLP evaluation metrics (held-out split, development benchmark & fresh unbiased hold-out)
 & "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
 ```
 *Detailed test outputs and verification results are documented in [`docs/test_report.md`](file:///c:/5th%20SEM/DBMS/PROJECT/docs/test_report.md).*
@@ -333,50 +358,60 @@ Run the complete automated test suite (29 tests covering API, RBAC, SQLi, upload
 
 ```
 PROJECT/
+├── start_all.ps1                # One-click startup (MongoDB, MySQL check, venv, FastAPI)
+├── stop_all.ps1                 # One-click shutdown for backend services
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI application
-│   │   ├── config.py            # Settings management
-│   │   ├── db.py                # Database connections
-│   │   ├── security.py          # Auth & security utilities
-│   │   ├── deps.py              # Dependency injection
-│   │   ├── schemas.py           # Pydantic models
+│   │   ├── main.py              # FastAPI application & lifecycle
+│   │   ├── config.py            # Settings management (.env loader)
+│   │   ├── db.py                # Database connections (MySQL pool + PyMongo)
+│   │   ├── security.py          # Auth & security utilities (JWT, bcrypt)
+│   │   ├── deps.py              # Dependency injection & RBAC checkers
+│   │   ├── schemas.py           # Pydantic request/response schemas
 │   │   └── routers/
-│   │       ├── auth.py          # Authentication endpoints
-│   │       ├── campus.py        # Buildings/rooms/assets
-│   │       ├── complaints.py    # Complaint CRUD & workflow
-│   │       └── analytics.py     # Reports & statistics
+│   │       ├── auth.py          # Authentication & token endpoints
+│   │       ├── campus.py        # Buildings, floors, rooms, assets
+│   │       ├── complaints.py    # Complaint CRUD, assignment, status, feedback
+│   │       ├── analytics.py     # Views & performance reports
+│   │       ├── nlp.py           # NLP suggestion & health endpoints
+│   │       ├── notifications.py # Real-time notification endpoints
+│   │       └── admin.py         # User, room, and asset management
 │   ├── nlp/
-│   │   ├── train.py             # NLP model training
-│   │   └── predict.py           # Inference & fuzzy matching
+│   │   ├── train.py             # NLP model training pipeline
+│   │   ├── predict.py           # TF-IDF + LogisticRegression + RapidFuzz
+│   │   ├── expand_dataset.py    # Training dataset generation (415 samples)
+│   │   └── evaluate.py          # Evaluation script (held-out & benchmarks)
 │   ├── uploads/                 # Photo storage
 │   └── requirements.txt
 ├── sql/
-│   ├── schema.sql               # DDL with 3NF tables
+│   ├── schema.sql               # DDL with 16 3NF tables
 │   ├── triggers.sql             # 6 triggers
 │   ├── procedures.sql           # 4 stored procedures
-│   ├── events.sql               # Escalation event
+│   ├── events.sql               # Escalation event (runs every 30 minutes)
 │   ├── views.sql                # 7 analytics views
 │   ├── indexes.sql              # Performance indexes
-│   ├── security.sql             # User accounts & grants
+│   ├── security.sql             # Least-privilege grants (app_user on localhost)
 │   ├── seed.py                  # Idempotent seed script
 │   └── demo_queries.sql         # Viva demonstration queries
-├── mobile/                      # Flutter application
+├── mobile/                      # Flutter mobile application
 ├── data/
-│   └── complaints_labelled.csv  # NLP training data (200+ examples)
+│   └── complaints_labelled.csv  # Script-generated training data (415 balanced samples)
 ├── docs/
 │   ├── er_diagram.md            # ER diagram with Mermaid
-│   ├── normalization.md         # 1NF → 2NF → 3NF steps
+│   ├── normalization.md         # 1NF → 2NF → 3NF decomposition
 │   ├── architecture.md          # System architecture
 │   ├── lifecycle.md             # Complaint state diagram
-│   └── test_report.md           # Test results summary
+│   └── test_report.md           # Comprehensive test results
 ├── tests/
-│   ├── test_api.py              # FastAPI endpoint tests
-│   ├── test_database.py         # SQL procedure/trigger tests
-│   └── test_nlp.py              # NLP accuracy tests
-├── docker-compose.yml           # MySQL + MongoDB
-├── .env.example                 # Environment template
-└── README.md                    # This file
+│   ├── test_api.py              # 14 FastAPI integration & security tests
+│   ├── test_database.py         # 10 SQL procedure, trigger, & grant tests
+│   ├── test_nlp.py              # 8 NLP classifier & fuzzy matching tests
+│   ├── e2e_live.py              # Live end-to-end integration test
+│   ├── nlp_samples.csv          # 30 development benchmark samples
+│   └── nlp_holdout.csv          # 30 fresh unbiased hold-out complaints
+├── docker-compose.yml           # MySQL + MongoDB containers
+├── .env.example                 # Environment template with placeholders
+└── README.md                    # Project documentation
 ```
 
 ---

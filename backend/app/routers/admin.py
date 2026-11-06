@@ -376,3 +376,4 @@ def update_asset_status(
         if 'conn' in locals():
             conn.rollback()
         raise HTTPException(status_code=500, detail="Error updating asset status")
+

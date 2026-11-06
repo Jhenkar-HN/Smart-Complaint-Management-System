@@ -1,0 +1,31 @@
+text,expected_category,expected_priority,expected_room,expected_asset
+The main circuit breaker keeps tripping repeatedly whenever we turn on the computers in Cloud Computing Lab,electrical,high,Cloud Computing Lab,
+Stagnant water is pooling under the sink because the drain pipe is leaking in Staff Room Building Floor 2 Washroom,plumbing,medium,Staff Room Building Floor 2 Washroom,
+Sudden electrical sparks erupted from the wall socket near the teacher's podium in Classroom 304 turn it off immediately,electrical,high,Classroom 304,
+Our lab class cannot connect to the college git repository due to high packet loss on the LAN in Compiler Lab,network,medium,Compiler Lab,
+The castor wheels on the revolving chair in Staff Room S202 are completely broken and cannot glide,furniture,low,Staff Room S202,
+Someone spilled curd rice and curry on the front row floor in Classroom 102 and the room is full of houseflies,cleaning,low,Classroom 102,
+The HDMI port on Projector 1 in Classroom 301 is loose and drops video signal whenever the podium is touched,equipment,medium,Classroom 301,Projector 1
+Heavy sewer odor escaping from the floor drain in Lab Building Floor 1 Washroom making students nauseous,plumbing,medium,Lab Building Floor 1 Washroom,
+The ceiling unit AC Unit 1 in Staff Room S104 has ceased cooling and blowing warm humid air,electrical,medium,Staff Room S104,AC Unit 1
+Massive burning smell and sparks noticed behind the server rack in IoT Lab evacuate students asap,electrical,high,IoT Lab,
+Students are unable to obtain IP addresses via DHCP in Data Structures Lab workstations show APIPA,network,medium,Data Structures Lab,
+Two wooden benches have splintered tops causing scratches to students clothes in Classroom 204,furniture,low,Classroom 204,
+Window panes in Classroom 403 are caked with cement grime and bird droppings please wash them,cleaning,low,Classroom 403,
+Overhead tank valve failed and massive deluge of water is cascading down the staircase near Classroom Building Floor 3 Washroom emergency,plumbing,high,Classroom Building Floor 3 Washroom,
+Desktop PC 3 in Web Tech Lab exhibits recurring kernel panic on boot and the hard drive clicks loudly,equipment,medium,Web Tech Lab,Desktop PC 3
+Ceiling Fan 3 in Classroom 103 makes an intolerable screeching sound during lectures and smells like friction heat,electrical,medium,Classroom 103,Ceiling Fan 3
+Cannot reach the campus intranet portal from any terminal connected to Network Switch in Cyber Security Lab,network,medium,Cyber Security Lab,Network Switch
+Whiteboard 2 surface in Classroom 202 is bubbled up and peeling off making writing impossible,furniture,low,Classroom 202,Whiteboard 2
+Muddy footprints and puddles from heavy rain across the corridor of Programming Lab need immediate mop up,cleaning,low,Programming Lab,
+The emergency light above the exit door in Lab Building Floor 0 Staircase is hanging by its power cord,electrical,high,Lab Building Floor 0 Staircase,
+Tap fixture came off completely and pressurized water is hitting the ceiling in Staff Room Building Floor 3 Washroom urgent,plumbing,high,Staff Room Building Floor 3 Washroom,Tap
+The optical mouse connected to Desktop PC 15 in Software Engineering Lab has a sliced USB wire and is dead,equipment,low,Software Engineering Lab,Desktop PC 15
+Campus proxy server times out on every HTTPS request initiated in Mobile Computing Lab,network,medium,Mobile Computing Lab,
+The wooden lectern in Classroom 404 has a cracked reading shelf that collapsed under textbooks,furniture,low,Classroom 404,
+Empty plastic bottles and snack wrappers left strewn all over the benches in Classroom 104,cleaning,low,Classroom 104,
+Audible humming and overheating on the circuit panel in Staff Room S302 electrical fire risk,electrical,high,Staff Room S302,
+Flush valve stuck in open position continuously draining gallons of freshwater in Lab Building Floor 2 Washroom,plumbing,medium,Lab Building Floor 2 Washroom,Flush
+Projector 3 bulb in Classroom 401 exploded with a pop and glass pieces fell onto the front desk urgent,equipment,high,Classroom 401,Projector 3
+Cat6 cable RJ45 connector tab snapped off leaving the connection loose on Network Point 2 in Staff Room S001,network,low,Staff Room S001,Network Point 2
+Dustbins overflowing with moist organic food waste in Staff Room S103 attracting ants and pests,cleaning,low,Staff Room S103,

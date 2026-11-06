@@ -90,9 +90,10 @@ def evaluate_held_out_split(data_path: str, model_dir: str):
 
 
 def evaluate_realistic_samples(samples_path: str):
-    """Evaluate full NLP pipeline on tests/nlp_samples.csv"""
+    """Evaluate full NLP pipeline on a sample CSV benchmark"""
+    filename = os.path.basename(samples_path)
     print("\n" + "=" * 70)
-    print(" 2. REALISTIC BENCHMARK EVALUATION (tests/nlp_samples.csv)")
+    print(f" BENCHMARK EVALUATION ({filename})")
     print("=" * 70)
 
     if not os.path.exists(samples_path):
@@ -204,8 +205,15 @@ def evaluate_realistic_samples(samples_path: str):
 
 def main():
     data_path, model_dir, samples_path = get_data_paths()
+    holdout_path = os.path.join(project_root, "tests", "nlp_holdout.csv")
     evaluate_held_out_split(data_path, model_dir)
+    print("\n--- DEVELOPMENT BENCHMARK (tests/nlp_samples.csv) ---")
     evaluate_realistic_samples(samples_path)
+    if os.path.exists(holdout_path):
+        print("\n" + "=" * 70)
+        print(" 3. UNBIASED FRESH HOLDOUT EVALUATION (tests/nlp_holdout.csv)")
+        print("=" * 70)
+        evaluate_realistic_samples(holdout_path)
 
 
 if __name__ == "__main__":

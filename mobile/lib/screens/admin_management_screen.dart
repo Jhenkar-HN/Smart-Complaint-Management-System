@@ -638,3 +638,4 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> with Sing
     );
   }
 }
+

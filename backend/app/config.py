@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     MYSQL_PORT: int = 3306
     MYSQL_DATABASE: str = "campus_complaint_db"
     MYSQL_USER: str = "app_user"
-    MYSQL_PASSWORD: str = "app_password_change_me"
+    MYSQL_PASSWORD: str = ""
     MYSQL_ROOT_PASSWORD: Optional[str] = None
 
     MONGODB_URI: str = "mongodb://localhost:27017"
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # API Configuration
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
-    SECRET_KEY: str = "your-secret-key-change-me-to-something-random-and-long"
+    SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     LOGIN_RATE_LIMIT_PER_MINUTE: int = 5
 
     class Config:
-        env_file = ".env"
+        env_file = (".env", "../.env")
         case_sensitive = True
         extra = "ignore"
 

@@ -32,10 +32,10 @@
 │  │  • OpenAPI/Swagger Docs (/docs)                          │   │
 │  └─────────────────────────────────────────────────────────┘   │
 │                              ↓                                   │
-│  ┌──────────────┬──────────────┬──────────────┬────────────┐   │
-│  │ Auth Router  │Campus Router │Complaints    │Analytics   │   │
-│  │ /auth/*      │ /campus/*    │/complaints/* │/analytics/*│   │
-│  └──────────────┴──────────────┴──────────────┴────────────┘   │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ 7 Routers: Auth, Campus, Complaints, Analytics,         │   │
+│  │            NLP, Notifications, Admin                    │   │
+│  └─────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
                     ↓                           ↓
 ┌─────────────────────────────┐   ┌────────────────────────────┐
@@ -51,13 +51,13 @@
 │                         DATA LAYER                               │
 │                                                                   │
 │  ┌──────────────────────────────┐  ┌─────────────────────────┐ │
-│  │         MySQL 8.0            │  │      MongoDB 6.0        │ │
+│  │         MySQL 8.0/8.4        │  │     MongoDB 6.0/9.0     │ │
 │  │  (System of Record)          │  │   (Logs & Metadata)     │ │
 │  │                              │  │                         │ │
-│  │  • 3NF Schema (20+ tables)   │  │  • activity_logs        │ │
+│  │  • 3NF Schema (16 tables)    │  │  • activity_logs        │ │
 │  │  • Triggers (6)              │  │  • attachment_metadata  │ │
 │  │  • Procedures (4)            │  │  • notification_log     │ │
-│  │  • Events (escalation)       │  │  • nlp_results          │ │
+│  │  • Events (escalation, 30m)  │  │  • nlp_results          │ │
 │  │  • Views (7)                 │  │                         │ │
 │  │  • Indexes (15+)             │  │  Flexible schema for    │ │
 │  │  • Transactions (ACID)       │  │  unstructured data      │ │
@@ -154,11 +154,13 @@
 *Complaints (`/complaints`):*
 - `POST /complaints` - Create (with optional photo)
 - `GET /complaints` - List (filtered by role)
-- `GET /complaints/{id}` - Detailed view with history
-- `POST /complaints/{id}/assign` - Assign to staff
-- `PATCH /complaints/{id}/status` - Update status
-- `POST /complaints/{id}/feedback` - Submit feedback
-- `POST /complaints/{id}/completion-photo` - Upload photo
+- `GET /complaints/{id}` - Detailed view with history & photos
+- `POST /complaints/{id}/assign` - Assign to staff (admin/authority)
+- `PATCH /complaints/{id}/priority` - Update priority (admin/authority)
+- `PATCH /complaints/{id}/status` - Update status (assigned staff/authority)
+- `POST /complaints/{id}/feedback` - Submit feedback (reporter)
+- `POST /complaints/{id}/completion-photo` - Upload photo (staff)
+- `GET /complaints/{id}/photos` - List complaint photos
 
 *Analytics (`/analytics`):*
 - `GET /analytics/stats` - Overall statistics
@@ -167,6 +169,28 @@
 - `GET /analytics/recurring-faults` - Assets with 3+ complaints
 - `GET /analytics/escalations` - Escalated complaints
 - `POST /analytics/run-escalation-check` - Manual trigger
+
+*NLP Suggestions (`/nlp`):*
+- `POST /nlp/suggest` - Auto-suggest category, priority, room, and asset
+- `GET /nlp/health` - Check NLP model availability
+
+*Notifications (`/notifications`):*
+- `GET /notifications` - List user notifications
+- `PATCH /notifications/{id}/read` - Mark single notification as read
+- `PATCH /notifications/{id}` - Update notification read state
+
+*Admin Management (`/admin`):*
+- `GET /admin/users` - List registered users with role/status filters
+- `PATCH /admin/users/{id}/status` - Activate or deactivate user
+- `GET /admin/rooms` - List rooms with building/incharge details
+- `POST /admin/rooms` - Create new campus room
+- `POST /admin/assets` - Create new campus asset
+- `PATCH /admin/assets/{id}/status` - Update asset working status
+- `GET /admin/stats` - System overview metrics
+
+*System Endpoints:*
+- `GET /` - Root service metadata
+- `GET /health` - Comprehensive MySQL & MongoDB health check
 
 ### 3. Business Logic Layer
 
@@ -204,7 +228,7 @@
 #### MySQL 8.0 (Relational - System of Record)
 
 **Schema Design:**
-- 20+ tables in Third Normal Form (3NF)
+- 16 tables in Third Normal Form (3NF) (plus 4 MongoDB collections)
 - Surrogate keys (INT AUTO_INCREMENT)
 - Foreign keys with referential integrity
 - Check constraints, unique constraints
@@ -352,7 +376,7 @@
 2. Stored Procedure run_escalation_check()
    - SELECT complaints WHERE:
      - status NOT IN ('resolved', 'closed')
-     - age_hours > escalation_policy.max_hours for priority
+     - age_hours > (escalation_policy.max_hours * (complaint.escalation_level + 1))
      - not already escalated at next level
    - FOR EACH overdue complaint:
      - UPDATE complaint SET escalation_level = escalation_level + 1
