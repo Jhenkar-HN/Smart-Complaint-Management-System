@@ -3,7 +3,18 @@
 **CD252IA - Database Management Systems Course Project**  
 **RV College of Engineering - CSE Department**
 
-A comprehensive mobile-first complaint management system for campus facilities with robust database design, SQL/NoSQL integration, NLP-powered suggestions, and real-time notifications.
+A mobile-first complaint management system for campus facilities with a database-centred design: MySQL in 3NF with triggers, procedures and a scheduled event, MongoDB for logs and metadata, and NLP suggestions.
+
+## ✅ Current Status (November 6, 2026)
+
+| Passing | Not yet verified |
+|---|---|
+| 132 backend and database tests | **Android APK**: needs the Android SDK (see *Android SDK Setup*) |
+| Live end-to-end suite against the running API | **Real push notifications**: needs a Firebase project (see *Turning on real FCM*) |
+| `flutter analyze` and 23 Flutter tests | **Running on a physical phone** |
+| Web build run against the live API | `mongod` service and `mongodump` script branches; Docker option |
+
+**NLP priority accuracy on the independent hold-out is 63.3%**, and adding a classifier did not raise it. Full results: [`docs/test_report.md`](docs/test_report.md).
 
 ---
 
@@ -15,18 +26,18 @@ A comprehensive mobile-first complaint management system for campus facilities w
 - **Automatic Escalation**: MySQL Event Scheduler escalates overdue complaints to authority
 - **NLP Suggestions**: AI-powered category, priority, room, and asset detection
 - **Photo Uploads**: Report and completion photos with MongoDB metadata storage
-- **Real-Time Analytics**: Dashboard with charts for building stats, staff workload, recurring faults
-- **Push Notifications**: Firebase Cloud Messaging integration (optional)
+- **Analytics Dashboard**: Complaints per building and room, average resolution time, staff workload, recurring faults per asset, escalation count
+- **Notifications**: In-app list, plus Firebase Cloud Messaging push once a Firebase project is configured
 - **Audit Trail**: Complete history tracking in MySQL + activity logs in MongoDB
 
 ### Tech Stack
-- **Mobile**: Flutter (Android) with Provider/Riverpod state management
+- **Mobile**: Flutter (Android) with Provider state management
 - **Backend**: Python 3.11+, FastAPI, Uvicorn
 - **MySQL 8.0**: System of record (3NF schema, triggers, procedures, events, views)
 - **MongoDB**: Activity logs, attachments, notifications, NLP results
 - **NLP**: scikit-learn (TF-IDF + Logistic Regression), rapidfuzz
 - **Authentication**: JWT with bcrypt password hashing
-- **Security**: Parameterized queries, input validation, rate limiting, least-privilege DB accounts
+- **Security**: Parameterized queries, input validation, failed-login rate limiting, least-privilege DB accounts
 
 ---
 
@@ -40,12 +51,12 @@ A comprehensive mobile-first complaint management system for campus facilities w
 ### SQL Features Demonstrated
 ✅ **DDL**: 16 tables with PKs, FKs, UNIQUEs, CHECKs, ENUMs, ON DELETE rules  
 ✅ **Triggers**: 6 triggers (status validation, audit trail, asset status sync)  
-✅ **Stored Procedures**: 4 procedures with transactions and error handling  
+✅ **Stored Procedures**: 5 procedures with transactions and error handling  
 ✅ **Events**: MySQL Event Scheduler for automatic escalation (every 30 mins)  
-✅ **Views**: 7 views for analytics and reporting  
-✅ **Indexes**: 15+ indexes with EXPLAIN analysis  
+✅ **Views**: 8 views for analytics and reporting  
+✅ **Indexes**: 27 named indexes with EXPLAIN analysis  
 ✅ **Transactions**: ACID compliance with rollback on error  
-✅ **Security**: Least-privilege user accounts (`app_user` on localhost only, migration_admin, readonly_user)
+✅ **Security**: Least-privilege accounts: `app_user` (localhost only, no direct UPDATE on complaints), migration_admin, readonly_user
 
 ---
 
@@ -122,7 +133,9 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 ### Option 1: One-Click PowerShell (Recommended on Windows)
 Simply execute `.\start_all.ps1`. When finished testing, run `.\stop_all.ps1`.
 
-### Option 2: Docker Setup
+### Option 3: Docker Setup (not tested)
+
+**This option has not been run.** `sql/security.sql` restricts `app_user` to `localhost`, so an API running outside the container would be refused until that account's host is changed. Use Option 2 for the demo.
 
 ```bash
 # Clone repository
@@ -132,7 +145,7 @@ cd PROJECT
 # Copy environment file
 cp .env.example .env
 
-# Edit .env with your passwords
+# Edit .env: set your passwords and a real SECRET_KEY (the API will not start without one)
 nano .env
 
 # Start MySQL and MongoDB
@@ -144,7 +157,7 @@ docker-compose up -d
 cd backend
 pip install -r requirements.txt
 
-# Run database schema and seed
+# Run database schema and seed (schema.sql creates the database)
 mysql -h localhost -u root -p < ../sql/schema.sql
 mysql -h localhost -u root -p < ../sql/triggers.sql
 mysql -h localhost -u root -p < ../sql/procedures.sql
@@ -175,18 +188,8 @@ API Docs: http://localhost:8000/docs
 # Start MySQL Service (e.g. MySQL84 or MySQL80 on Windows)
 Start-Service MySQL84
 # or: net start MySQL84
-
-# Initialize Database Schema & Scripts using root
-Get-Content sql\schema.sql | mysql -u root -p campus_complaint_db
-Get-Content sql\triggers.sql | mysql -u root -p campus_complaint_db
-Get-Content sql\procedures.sql | mysql -u root -p campus_complaint_db
-Get-Content sql\events.sql | mysql -u root -p campus_complaint_db
-Get-Content sql\views.sql | mysql -u root -p campus_complaint_db
-Get-Content sql\indexes.sql | mysql -u root -p campus_complaint_db
-
-# Configure Least-Privilege app_user Account
-Get-Content sql\security.sql | mysql -u root -p campus_complaint_db
 ```
+The database itself is created in step 4, after `.env` is set up.
 
 #### 2. Persistent Event Scheduler Setup
 To ensure the MySQL Event Scheduler persists across server restarts, execute:
@@ -213,11 +216,11 @@ The backend strictly uses the least-privilege `app_user` for all application que
 # Copy environment configuration
 Copy-Item .env.example .env
 
-# Verify .env settings:
-# MYSQL_USER=app_user
-# MYSQL_PASSWORD=app_password_change_me
-# MYSQL_ROOT_PASSWORD=root_password_change_me (used exclusively for migrations/seeding)
-# MONGODB_URI=mongodb://localhost:27017
+# Edit .env:
+# MYSQL_ROOT_PASSWORD=<your MySQL root password> (used only for setup and seeding)
+# SECRET_KEY=<random string> (required, the API will not start without it). Generate one with:
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+# MYSQL_USER and MYSQL_PASSWORD are already correct for sql\security.sql
 
 # Create and activate virtual environment
 cd backend
@@ -227,18 +230,18 @@ python -m venv venv
 # Install dependencies
 pip install -r requirements.txt
 
-# Run database seed (reads MYSQL_ROOT_PASSWORD to seed users & campus assets)
+# Create the database from the sql\ files and seed it
 cd ..
-& "backend\venv\Scripts\python.exe" sql\seed.py
+.\reset_demo.ps1 -Rebuild -SkipBackup
 
-# Train NLP Classifier on expanded dataset (415 samples)
+# Train both NLP models (the model files are not in git)
 & "backend\venv\Scripts\python.exe" backend\nlp\train.py
 
 # Evaluate NLP Classifier & Benchmark
 & "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
 
-# Start FastAPI API server
-& "backend\venv\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# Start everything (or run uvicorn yourself from the backend folder)
+.\start_all.ps1
 ```
 
 #### Flutter Mobile App Setup & Execution
@@ -354,9 +357,9 @@ mysql -u root -p campus_complaint_db < sql/demo_queries.sql
 ```
 
 ### Run Tests & Verification
-Run the complete automated test suite (32 unit/integration tests and live end-to-end integration covering all 5 roles, RBAC 403s, full lifecycle, reopen workflow, and automatic escalation):
+Run the automated tests (132 unit and integration tests, plus a live end-to-end suite covering all 5 roles, access control, the full lifecycle, reopening and escalation). They need the seeded database, so run `.\reset_demo.ps1` first if the data has changed:
 ```powershell
-# 1. Run full pytest suite (32 tests)
+# 1. Run full pytest suite
 & "backend\venv\Scripts\python.exe" -m pytest -v
 
 # 2. Run live End-to-End integration test (against running API)
@@ -365,7 +368,7 @@ Run the complete automated test suite (32 unit/integration tests and live end-to
 # 3. Run NLP evaluation metrics (held-out split, development benchmark & fresh unbiased hold-out)
 & "backend\venv\Scripts\python.exe" backend\nlp\evaluate.py
 ```
-*Detailed test outputs and verification results are documented in [`docs/test_report.md`](file:///c:/5th%20SEM/DBMS/PROJECT/docs/test_report.md).*
+*Detailed results, including what could not be verified, are in [`docs/test_report.md`](docs/test_report.md).*
 
 ### Viva Demonstration Script
 
@@ -379,6 +382,9 @@ See [`docs/viva_prep.md`](docs/viva_prep.md): a timed 10-minute demo with exact 
 PROJECT/
 ├── start_all.ps1                # One-click startup (MongoDB, MySQL check, venv, FastAPI)
 ├── stop_all.ps1                 # One-click shutdown for backend services
+├── reset_demo.ps1               # Back up, reseed MySQL, clear MongoDB, print credentials
+├── backup.ps1 / restore.ps1     # Timestamped backup of MySQL, MongoDB and photos, and restore
+├── scripts/                     # Helpers for the scripts above
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application & lifecycle
@@ -387,17 +393,22 @@ PROJECT/
 │   │   ├── security.py          # Auth & security utilities (JWT, bcrypt)
 │   │   ├── deps.py              # Dependency injection & RBAC checkers
 │   │   ├── schemas.py           # Pydantic request/response schemas
+│   │   ├── services/
+│   │   │   ├── notifier.py      # Notifier, FirebaseNotifier, LogNotifier, escalation polling
+│   │   │   └── mongo_logging.py # MongoDB activity, notification and NLP logs
 │   │   └── routers/
 │   │       ├── auth.py          # Authentication & token endpoints
 │   │       ├── campus.py        # Buildings, floors, rooms, assets
 │   │       ├── complaints.py    # Complaint CRUD, assignment, status, feedback
 │   │       ├── analytics.py     # Views & performance reports
 │   │       ├── nlp.py           # NLP suggestion & health endpoints
-│   │       ├── notifications.py # Real-time notification endpoints
+│   │       ├── notifications.py # In-app notification endpoints
+│   │       ├── files.py         # Authorized photo downloads
 │   │       └── admin.py         # User, room, and asset management
 │   ├── nlp/
-│   │   ├── train.py             # NLP model training pipeline
-│   │   ├── predict.py           # TF-IDF + LogisticRegression + RapidFuzz
+│   │   ├── train.py             # Trains the category and priority models
+│   │   ├── train_priority.py    # Priority classifier training
+│   │   ├── predict.py           # TF-IDF + LogisticRegression, safety rules, RapidFuzz
 │   │   ├── expand_dataset.py    # Training dataset generation (415 samples)
 │   │   └── evaluate.py          # Evaluation script (held-out & benchmarks)
 │   ├── uploads/                 # Photo storage
@@ -405,26 +416,30 @@ PROJECT/
 ├── sql/
 │   ├── schema.sql               # DDL with 16 3NF tables
 │   ├── triggers.sql             # 6 triggers
-│   ├── procedures.sql           # 4 stored procedures
+│   ├── procedures.sql           # 5 stored procedures
 │   ├── events.sql               # Escalation event (runs every 30 minutes)
-│   ├── views.sql                # 7 analytics views
+│   ├── views.sql                # 8 analytics views
 │   ├── indexes.sql              # Performance indexes
 │   ├── security.sql             # Least-privilege grants (app_user on localhost)
 │   ├── seed.py                  # Idempotent seed script
 │   └── demo_queries.sql         # Viva demonstration queries
 ├── mobile/                      # Flutter mobile application
 ├── data/
-│   └── complaints_labelled.csv  # Script-generated training data (415 balanced samples)
+│   ├── complaints_labelled.csv  # Script-generated category training data (415 rows)
+│   └── priority_labelled.csv    # Priority training data (297 rows, synthetic)
 ├── docs/
 │   ├── er_diagram.md            # ER diagram with Mermaid
 │   ├── normalization.md         # 1NF → 2NF → 3NF decomposition
 │   ├── architecture.md          # System architecture
 │   ├── lifecycle.md             # Complaint state diagram
-│   └── test_report.md           # Comprehensive test results
+│   ├── test_report.md           # Test results, audit findings, what is unverified
+│   └── viva_prep.md             # Demo script, viva questions, things not to claim
 ├── tests/
 │   ├── test_api.py              # 14 FastAPI integration & security tests
-│   ├── test_database.py         # 10 SQL procedure, trigger, & grant tests
-│   ├── test_nlp.py              # 8 NLP classifier & fuzzy matching tests
+│   ├── test_audit_fixes.py      # 46 regression tests for audit findings
+│   ├── test_database.py         # 30 SQL procedure, trigger, & grant tests
+│   ├── test_nlp.py              # 23 NLP classifier & fuzzy matching tests
+│   ├── test_notifications.py    # 19 push tests with a mocked Firebase client
 │   ├── e2e_live.py              # Live end-to-end integration test
 │   ├── nlp_samples.csv          # 30 development benchmark samples
 │   └── nlp_holdout.csv          # 30 fresh unbiased hold-out complaints
@@ -437,27 +452,28 @@ PROJECT/
 
 ## 🔒 Security Features
 
-1. **Authentication**: JWT tokens with bcrypt password hashing
-2. **Authorization**: Role-based access control on every endpoint
-3. **SQL Injection Prevention**: Parameterized queries only, no f-strings
-4. **Input Validation**: Pydantic schemas with field validators
-5. **File Upload Security**: Type/size validation, MIME checking, random filenames
-6. **Database Security**: Least-privilege accounts (app_user has minimal GRANTs)
-7. **Rate Limiting**: Login endpoint rate-limited to 5/minute
-8. **Audit Trail**: All actions logged in audit_log + MongoDB activity_logs
+1. **Authentication**: JWT tokens with bcrypt password hashing. The API refuses to start without a real `SECRET_KEY`.
+2. **Authorization**: Role checks plus per-complaint ownership checks. The role is read from MySQL on each request, and self-registration is limited to student and faculty.
+3. **SQL Injection Prevention**: Parameterized queries for all values. The only f-string SQL is in `seed.py`, using a fixed list of table names.
+4. **Input Validation**: Pydantic schemas
+5. **File Upload Security**: Extension, magic-byte and size checks, random filenames, and photos served only to users who can see the complaint
+6. **Database Security**: `app_user` cannot update complaints directly. Only DEFINER stored procedures can, so the rules cannot be skipped.
+7. **Rate Limiting**: 5 failed logins per minute per client and email (in memory, resets on restart)
+8. **Audit Trail**: `status_history` (written by triggers, never edited), `audit_log`, and key actions in MongoDB `activity_logs`
+
+**Limits:** this demo runs over plain HTTP, so tokens are not encrypted in transit. Self-registration has no email verification. `security.sql` holds a default password for `app_user`. Production would need HTTPS and changed credentials.
 
 ---
 
 ## 📊 Analytics & Reporting
 
 ### Available Reports
-- Complaint statistics by status, priority, category
-- Open complaints per building with priority breakdown
-- Average resolution time by building and category
+- Complaint statistics by status, with escalation count
+- Complaints per building and per room
+- Average resolution time by building (the category view exists in SQL)
 - Staff workload (active, resolved, closed complaints per staff)
 - Recurring faults (assets with 3+ complaints)
 - Escalated complaints list
-- Feedback ratings analysis
 
 ### Access
 - **API**: `/analytics/*` endpoints (admin/authority only)
@@ -551,8 +567,8 @@ SHOW VARIABLES LIKE 'event_scheduler';
 ```
 
 ### MongoDB Connection Failed
-- Check if MongoDB is running: `systemctl status mongod`
-- API continues working without MongoDB (logs warnings)
+- Run `.\start_all.ps1`, which starts it if needed
+- The core workflow keeps working without MongoDB, but in-app notifications cannot be listed until it returns
 
 ### Flutter Build Issues
 ```bash
@@ -562,8 +578,8 @@ flutter build apk
 ```
 
 ### API CORS Errors
-- Add your frontend URL to `CORS_ORIGINS` in .env
-- For mobile: Add emulator IP (10.0.2.2) and device IP
+- Browser builds only: add your frontend URL to `CORS_ORIGINS` in .env (localhost on any port is already allowed)
+- The Android app does not use CORS
 
 ---
 
@@ -572,9 +588,10 @@ flutter build apk
 1. **Campus Structure**: 3 buildings (Lab, Classroom, Staff Room) with realistic room/asset counts
 2. **Escalation Policy**: High=48h, Medium=96h, Low=168h (configurable in escalation_policy table)
 3. **Photo Storage**: Local filesystem (uploads/ directory); production should use cloud storage
-4. **NLP Training Data**: Synthetic but realistic (200+ examples); real data will improve accuracy
+4. **NLP Training Data**: All synthetic (415 category rows, 297 priority rows); real data would be the biggest improvement
 5. **Roles**: Fixed 5 roles; extensible by adding to role table
-6. **FCM**: Optional; system works fully without Firebase
+6. **FCM**: Optional; without Firebase, notifications appear in the app's list only
+7. **Department Authority**: There is no department table. Each building names the authority who receives its escalations (`building.authority_id`), and the seed has one HOD
 
 ---
 

@@ -1,152 +1,88 @@
-# Comprehensive Test & Verification Report
+# Test & Verification Report
 
-**Smart Campus Resource & Complaint Management System**  
-**Date**: November 6, 2026  
-**Environment**: Windows 11, PowerShell, Python 3.13.14, MySQL Server 8.4, MongoDB Community 9.0.4, Flutter 3.38.6 (Dart 3.10.4)  
+**Smart Campus Resource & Complaint Management System**
+**Date**: November 6, 2026
+**Environment**: Windows 11, PowerShell 5.1, Python 3.13.14, MySQL Server 8.4.9, MongoDB Community 9.0.4, Flutter 3.47.9 (Dart 3.13.7)
 
----
-
-## 1. Executive Summary
-
-This report documents the end-to-end verification, security hardening, and testing performed across the entire system. All components were evaluated against production requirements:
-- **Relational Integrity & Procedures (MySQL 8.4)**: 16 base tables in 3NF schema, 7 analytical views, 6 triggers, 4 stored procedures, 1 automated event scheduler (`EVERY 30 MINUTE`), and a least-privilege security model (`app_user` restricted to `localhost` with immutable audit tables).
-- **Document & Metadata Store (MongoDB 9.0.4)**: 4 collections (`activity_logs`, `attachment_metadata`, `notification_log`, `nlp_results`) with non-fatal operational fallback.
-- **FastAPI Backend (0.0.0.0:8000)**: 7 routers (`admin`, `analytics`, `auth`, `campus`, `complaints`, `nlp`, `notifications`), JWT authentication, RBAC authorization, SQL injection defense, file validation, and RESTful lifecycle management.
-- **NLP & Entity Extraction Engine**: TF-IDF + Logistic Regression category classifier, rule-based priority engine, and rapidfuzz room/asset entity matcher with database grounding.
-- **Flutter Mobile Client**: Material 3 interface across 8 primary screens, comprehensive widget tests, and role-adaptive dashboards.
-
-**Test & Verification Summary**:
-- **Pytest Suite**: **32 passed**, 0 failed (8.19s execution time)
-- **Live E2E Integration Suite (`tests/e2e_live.py`)**: **Passed 100%** against real running API (all 5 roles authenticated, 11 RBAC 403 constraints verified, student horizontal isolation verified, 9-step complaint lifecycle with rejection/reopening verified, SLA escalation to Level 1 verified, MongoDB notification delivery verified).
-- **Flutter Test Suite**: **12 passed**, 0 failed (screens_test.dart)
-- **Flutter Analyzer**: **0 issues found** (`flutter analyze` clean)
-- **NLP Evaluation Results**:
-  - Held-out test split (80/20 on 415 rows): **83.13%** (69/83)
-  - Development Benchmark (`tests/nlp_samples.csv` - 30 samples, used during development):
-    - Category Classification: **96.7%** (29/30)
-    - Priority Detection: **96.7%** (29/30)
-    - Room Entity Matching: **100.0%** (30/30)
-    - Asset Entity Matching: **86.7%** (26/30)
-  - Unbiased Fresh Hold-Out (`tests/nlp_holdout.csv` - 30 unseen samples, zero tuning):
-    - Category Classification: **93.3%** (28/30)
-    - Priority Detection: **63.3%** (19/30)
-    - Room Entity Matching: **100.0%** (30/30)
-    - Asset Entity Matching: **93.3%** (28/30)
+Every result below comes from commands run on this date, from a freshly reset database unless noted.
 
 ---
 
-## 2. Complete Pytest Suite Output
+## 1. Summary
 
-Executed using: `& "backend\venv\Scripts\python.exe" -m pytest -v`
+| Check | Command | Result |
+|---|---|---|
+| Backend and database tests | `python -m pytest` | **132 passed, 0 failed** |
+| Live end-to-end against the running API | `python tests\e2e_live.py` | **All checks passed** |
+| Flutter static analysis | `flutter analyze` | **No issues** |
+| Flutter widget and unit tests | `flutter test` | **23 passed, 0 failed** |
+| NLP evaluation | `python backend\nlp\evaluate.py` | See section 4. **Priority on the hold-out is still 63.3%** |
+| Android APK | `flutter build apk --debug` | **Not built: `No Android SDK found`** |
+| Real push to a phone | n/a | **Not tested: needs a Firebase project** |
+| Run on a physical phone | n/a | **Not tested: needs the APK** |
 
-```text
-============================= test session starts =============================
-platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- C:\5th SEM\DBMS\PROJECT\backend\venv\Scripts\python.exe
-cachedir: .pytest_cache
-rootdir: C:\5th SEM\DBMS\PROJECT
-plugins: anyio-4.16.0, asyncio-1.4.1.post1
-asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 32 items
+### What could not be verified
+- **Android build.** The Android SDK is not installed. The Gradle files, including the conditional Google Services plugin, have never been executed. The plugin version was confirmed to exist on Google's Maven repository, and the Dart code with the Firebase packages compiles for web.
+- **Real FCM delivery.** Tested only with a mocked Firebase client. That proves the correct calls are made and that failures are contained. It does not prove a phone receives a push.
+- **Phone networking.** The API was reached through the laptop's Wi-Fi IP, but from the same laptop, so the Windows Firewall rule and the Wi-Fi network itself were not exercised.
+- **`mongod` Windows service branch** of `start_all.ps1`/`stop_all.ps1`, and **`mongodump`/`mongorestore`** branches of the backup scripts. Neither is installed here, so the code has not been run. The fallback paths were tested.
+- **Docker option.** Not run. As written, `app_user` is restricted to `localhost`, so an API outside the container would be refused.
+- **`docs/er_diagram.png`.** Not generated: no Mermaid renderer is installed here. `docs/er_diagram.md` gives the steps.
 
-tests/test_api.py::test_root_and_health PASSED                           [  3%]
-tests/test_api.py::test_auth_logins_all_roles PASSED                     [  6%]
-tests/test_api.py::test_auth_login_invalid_credentials PASSED            [  9%]
-tests/test_api.py::test_campus_endpoints PASSED                          [ 12%]
-tests/test_api.py::test_complaint_lifecycle_workflow PASSED              [ 15%]
-tests/test_api.py::test_analytics_endpoints PASSED                       [ 18%]
-tests/test_api.py::test_nlp_suggest_endpoint PASSED                      [ 21%]
-tests/test_api.py::test_rbac_forbidden_endpoints_and_student_isolation PASSED [ 25%]
-tests/test_api.py::test_sql_injection_defense PASSED                     [ 28%]
-tests/test_api.py::test_upload_validation_wrong_type_and_oversize PASSED [ 31%]
-tests/test_api.py::test_notifications_endpoints_and_patch_mark_read PASSED [ 34%]
-tests/test_api.py::test_mongo_failure_is_non_fatal PASSED                [ 37%]
-tests/test_api.py::test_admin_management_crud_and_rbac PASSED            [ 40%]
-tests/test_api.py::test_complaints_priority_update_and_filters PASSED    [ 43%]
-tests/test_database.py::test_schema_tables_exist PASSED                  [ 46%]
-tests/test_database.py::test_trigger_invalid_status_transition PASSED    [ 50%]
-tests/test_database.py::test_trigger_asset_room_validation PASSED        [ 53%]
-tests/test_database.py::test_procedure_assign_complaint_invalid_role PASSED [ 56%]
-tests/test_database.py::test_procedure_assign_and_lifecycle PASSED       [ 59%]
-tests/test_database.py::test_views_return_data PASSED                    [ 62%]
-tests/test_database.py::test_assign_complaint_rollback_leaves_state_unchanged PASSED [ 65%]
-tests/test_database.py::test_closed_at_set_on_close_and_status_history_written_by_trigger PASSED [ 68%]
-tests/test_database.py::test_escalation_via_run_escalation_check PASSED  [ 71%]
-tests/test_database.py::test_app_user_cannot_update_or_delete_status_history PASSED [ 75%]
-tests/test_nlp.py::test_model_files_exist PASSED                         [ 78%]
-tests/test_nlp.py::test_predict_category_electrical PASSED               [ 81%]
-tests/test_nlp.py::test_predict_category_network PASSED                  [ 84%]
-tests/test_nlp.py::test_predict_category_plumbing PASSED                 [ 87%]
-tests/test_nlp.py::test_detect_priority_levels PASSED                    [ 90%]
-tests/test_nlp.py::test_fuzzy_match_room PASSED                          [ 93%]
-tests/test_nlp.py::test_fuzzy_match_asset PASSED                         [ 96%]
-tests/test_nlp.py::test_suggest_complaint_details PASSED                 [100%]
-
-======================= 32 passed, 57 warnings in 8.19s =======================
-```
+### Verified beyond the test suites
+- **The Flutter web build was run in a browser against the live API over the laptop's Wi-Fi IP (`10.245.15.197:8000`).** Checked: a wrong URL gives a clear error; the connection test works; the URL survives a reload; login works; a protected photo displays. Not a substitute for testing on a phone.
+- **The real MySQL event fired and led to a notification with nothing else calling the API.** With the event temporarily sped up, it created escalation rows, and the API's background task created one in-app notification per row within its 60-second cycle. All 18 rows mapped to exactly 18 notifications with distinct `escalation_id` values, and another cycle added none. The schedule was then restored to 30 minutes.
+- **Backup and restore round trip.** After backing up, resetting and restoring, table counts, a checksum over complaints, MongoDB document counts, ObjectId and date types, photos, routines, triggers, views and the event were all identical, and a pre-backup photo was served again.
+- **Clean install path.** `.\reset_demo.ps1 -Rebuild -SkipBackup` recreated everything from the `sql\` files, and all tests passed on the result. Resets give identical complaint data each time (checksum compared).
 
 ---
 
-## 3. Test Coverage Breakdown
+## 2. Independent Audit: Findings and Fixes
 
-### A. API & Security Layer (`tests/test_api.py` - 14 Tests)
-1. **Health Check (`test_root_and_health`)**: Confirms root redirect and `/health` verifies both MySQL and MongoDB (`mongodb: true`, `mysql: true`).
-2. **Role Authentication (`test_auth_logins_all_roles`)**: Verifies JWT generation for all 5 roles (`student`, `faculty`, `maintenance_staff`, `authority`, `admin`).
-3. **Invalid Auth Defense (`test_auth_login_invalid_credentials`)**: Verifies rejection of malformed or invalid credentials (HTTP 401).
-4. **Campus Hierarchy Endpoints (`test_campus_endpoints`)**: Verifies buildings, floors, and rooms navigation APIs.
-5. **Full Lifecycle (`test_complaint_lifecycle_workflow`)**: Executes complete lifecycle: creation -> assignment -> in_progress -> resolved -> feedback -> closed.
-6. **Analytics Queries (`test_analytics_endpoints`)**: Verifies summary statistics, department workload, category breakdown, and escalation counts.
-7. **NLP Suggestion API (`test_nlp_suggest_endpoint`)**: Tests live `/nlp/suggest` endpoint.
-8. **RBAC & Isolation (`test_rbac_forbidden_endpoints_and_student_isolation`)**:
-   - Asserts students receive HTTP 403 on staff/authority/admin endpoints (`/complaints/{id}/assign`, `/analytics/run-escalation-check`).
-   - Asserts students cannot access complaints filed by other students (data isolation enforced).
-9. **SQL Injection Defense (`test_sql_injection_defense`)**:
-   - Sends payload `' OR '1'='1' --` on `/auth/login` email and password fields.
-   - Injects union/drop payloads (`'; DROP TABLE complaint; --`) in title and description fields. All handled safely via parameterized queries without syntax errors or data loss.
-10. **File Upload Validation (`test_upload_validation_wrong_type_and_oversize`)**:
-    - Rejects disallowed file types (`application/x-msdownload`, `.exe`) with HTTP 400.
-    - Rejects oversized files (> 5MB) with HTTP 400.
-11. **Notifications API (`test_notifications_endpoints_and_patch_mark_read`)**:
-    - Verifies `GET /notifications` returns current user notifications.
-    - Verifies `PATCH /notifications/{id}/read` marks notification as read in MongoDB.
-12. **MongoDB Fault Tolerance (`test_mongo_failure_is_non_fatal`)**:
-    - Simulates MongoDB disconnection/failure.
-    - Confirms that complaint creation, assignment, and status updates succeed in MySQL without throwing 500 errors.
-13. **Admin Management CRUD & RBAC (`test_admin_management_crud_and_rbac`)**:
-    - Verifies admin creation of rooms and assets, status toggles on users.
-    - Asserts non-admin users receive 403 Forbidden on admin modification endpoints.
-14. **Priority Overrides & Filtering (`test_complaints_priority_update_and_filters`)**:
-    - Tests authority capability to adjust complaint priority.
-    - Verifies status, category, and date filtering logic on complaints listing.
+Each finding was first reproduced against the running system, then fixed, then covered by a test.
 
-### B. Database & Stored Procedures (`tests/test_database.py` - 10 Tests)
-1. **Schema Integrity (`test_schema_tables_exist`)**: Verifies existence of all 16 relational base tables in `campus_complaint_db`.
-2. **Status Transition Trigger (`test_trigger_invalid_status_transition`)**: Verifies trigger `trg_complaint_before_update` prevents illegal jumps (e.g., `assigned` -> `closed` directly).
-3. **Asset Room Validation Trigger (`test_trigger_asset_room_validation`)**: Verifies trigger `trg_complaint_validate_asset` rejects linking an asset to a complaint if the asset is not physically inside the complaint's room.
-4. **Procedure Validation (`test_procedure_assign_complaint_invalid_role`)**: Confirms `assign_complaint` procedure raises error when assigning to non-staff user.
-5. **Procedure Lifecycle (`test_procedure_assign_and_lifecycle`)**: Verifies atomic status and assignment updates via stored procedure.
-6. **Analytics Views (`test_views_return_data`)**: Confirms all 7 analytical views query successfully.
-7. **Transaction Rollback Atomicity (`test_assign_complaint_rollback_leaves_state_unchanged`)**:
-   - Asserts that if an assignment fails midway, `START TRANSACTION` / `ROLLBACK` leaves complaint status, assignment table, and status history completely untouched.
-8. **Close Trigger & Status History (`test_closed_at_set_on_close_and_status_history_written_by_trigger`)**:
-   - Confirms that updating status to `closed` automatically sets `closed_at = NOW()` via trigger and writes an audit row into `status_history`.
-9. **Escalation Procedure (`test_escalation_via_run_escalation_check`)**:
-   - Backdates an overdue complaint past SLA.
-   - Calls `CALL run_escalation_check()`.
-   - Confirms `escalation_level = 1`, `escalation_log` contains entry, and re-running immediately does NOT cause double escalation.
-10. **Least-Privilege Security Defense (`test_app_user_cannot_update_or_delete_status_history`)**:
-    - Connects directly using `app_user` credentials.
-    - Attempts `UPDATE status_history` and `DELETE FROM status_history`.
-    - Confirms MySQL returns error 1142 (`UPDATE/DELETE command denied to user 'app_user'@'localhost'`).
+| Severity | Finding (as measured before the fix) | Fix |
+|---|---|---|
+| Critical | Anyone could register as `admin` and reach admin endpoints | Self-registration limited to student and faculty; admins create other accounts with `POST /admin/users` |
+| Critical | Any student could change any complaint's status; staff could close a complaint and skip feedback | Only assigned staff, authority and admin may use `PATCH /status`, and only for in_progress and resolved |
+| Critical | About 10 denied requests leaked all pooled connections: `/health` 503 and login 500 until restart | `ConnectionReleaseMiddleware` returns every connection when a request ends |
+| High | Photos and `attachments_metadata.json` were readable with no token; the API exposed server paths | Replaced the static mount with an authorized route that accepts stored names only, with `nosniff` |
+| High | Anyone could upload photos to any complaint, even a non-existent one, with any `photo_type` | Access is checked per complaint; completion photos limited to assigned staff, authority and admin |
+| High | Any faculty member could read any complaint by ID | Detail route uses the same visibility rules as the list |
+| High | `status_history` named the reporter as actor for assignments, and repeating a status overwrote the last row | Procedures pass the actor to the trigger through session variables; rows are never edited; a repeated status is refused |
+| High | Reassigning an `in_progress` complaint always failed (procedure allowed it, trigger refused it) | Trigger allows it; reassigning an `assigned` complaint is now logged too |
+| High | Empty `SECRET_KEY` was accepted; copying `.env.example` crashed the API on startup | API refuses a missing, short or placeholder key; comma-separated lists now parse |
+| High | `app_user` could `UPDATE complaint` and `UPDATE users SET role_id` directly | Removed; only DEFINER procedures change complaints, and other UPDATEs are column-level |
+| Medium | No login rate limit, although documented | Failed logins limited per client and email; returns 429 |
+| Medium | Bad input returned 500 with MySQL error text | Validated with Pydantic; rule errors return 400 with their message; others return a generic 500 |
+| Medium | Photos could never display in the app (wrong URL, no token) | API returns the correct path; app sends the token |
+| Medium | Failed logins showed no message and reset the form; a wrong server URL could hang | Login screen stays mounted; timeouts and clear errors added |
+| Medium | Server URL was lost on restart, and the gear icon was nearly invisible | URL is saved; bare IP accepted; connection test added; icon colour fixed |
+| Medium | `NLP_ENABLED` was never read | `/nlp/suggest` returns 503 when off; complaints still work |
+| Medium | Escalations from the event notified nobody; push code did not exist | Notifier abstraction and a background poll (see README) |
+| Medium | Escalation exited early if no authority existed (cursor `done` flag already set) | Flag is reset before the loop; regression test added |
+| Gap | No complaints-per-room analytics; average resolution time not shown in the app | Added the view, endpoint and dashboard sections |
+| Gap | Escalation went to the first authority, with no link to location | `building.authority_id`, falling back to any authority, then admin |
+| Data | Seed wrote every status change twice (145 duplicates) and overwrote `closed_at` with the seed time, so resolution times were wrong | Seed now stamps the trigger's row, sets `closed_at` afterwards, and uses a fixed random seed: 0 duplicates, realistic averages (37.6 to 46 hours) |
+| Docs | Claimed endpoints that do not exist, Riverpod/dio/repository pattern, "logs all requests", BCNF/5NF, "no denormalization", 5 MB limit | Corrected. The app's priority dialog also showed the wrong escalation hours (72/48/24, actual 168/96/48) |
 
-### C. NLP Unit Tests (`tests/test_nlp.py` - 8 Tests)
-1. Model files existence (`vectorizer.pkl`, `classifier.pkl`).
-2. Category prediction: Electrical.
-3. Category prediction: Network.
-4. Category prediction: Plumbing.
-5. Priority rule detection: High, Medium, Low.
-6. Fuzzy room matching: Name, room number, fallback.
-7. Fuzzy asset matching: Asset noun matching, noise rejection.
-8. End-to-end `suggest_complaint_details` pipeline.
+**Checked and found sound:** all queries are parameterized (no SQL injection paths found); `alg=none` and empty-key tokens are rejected; path traversal returns 404; `app_user` cannot DROP, GRANT, DELETE complaints or read `mysql.user`; roles come from MySQL on each request; both benchmark files have no near-copies in the training data.
+
+---
+
+## 3. Test Coverage
+
+| File | Tests | Covers |
+|---|---:|---|
+| `tests/test_api.py` | 14 | Login for all roles, full lifecycle, analytics, RBAC, injection payloads, upload validation, notifications, MongoDB outage, admin CRUD |
+| `tests/test_audit_fixes.py` | 46 | One regression test or more for each audit finding above |
+| `tests/test_database.py` | 30 | Triggers, procedures, rollback, escalation and its targets, grants (15 denied statements), DEFINER rights, views |
+| `tests/test_nlp.py` | 23 | Models, category, safety rules and false alarms, keyword fallback, fuzzy matching |
+| `tests/test_notifications.py` | 19 | Push on assignment, status change, feedback and escalation; failures contained; dead tokens; device token endpoints |
+| **Total** | **132** | |
+| `mobile/test/` | 23 | All main screens, server URL handling, failed login behaviour, expired session |
+
+A test passing does not mean a feature was checked on a device. The Flutter tests use a mocked HTTP client, and push tests use a mocked Firebase client.
 
 ---
 
@@ -225,16 +161,16 @@ The hold-out category score being higher than the held-out split is not evidence
 
 ---
 
-## 5. Live End-to-End Suite Output (`tests/e2e_live.py`)
+## 5. Live End-to-End Output (`tests/e2e_live.py`)
 
-Executed against the live running API server at `http://localhost:8000` with active MySQL and MongoDB backends:
+Against the running API with MySQL and MongoDB. IDs are looked up at runtime, so this works after a reseed.
 
 ```text
-======================================================================
+﻿======================================================================
  SMART CAMPUS SYSTEM: LIVE END-TO-END VERIFICATION
  Target API: http://localhost:8000
 ======================================================================
-Health check: {'status': 'healthy', 'mysql': True, 'mongodb': True}
+Health check: {'status': 'healthy', 'mysql': True, 'mongodb': True, 'push': 'log'}
 [*] Authenticating all roles at http://localhost:8000...
     [OK] Logged in as ADMIN      (admin@rvce.edu.in)
     [OK] Logged in as AUTHORITY  (hod.cse@rvce.edu.in)
@@ -258,6 +194,10 @@ Health check: {'status': 'healthy', 'mysql': True, 'mongodb': True}
     [OK] Authority forbidden from POST /admin/rooms -> 403
     [OK] Authority forbidden from PATCH /admin/users/{id}/status -> 403
     [OK] Student horizontal isolation verified: student2 cannot view student1 complaint -> 403
+    [OK] Student forbidden from PATCH /complaints/{id}/status -> 403
+    [OK] Student forbidden from uploading to another student's complaint -> 403
+    [OK] Self-registration as admin refused -> 403
+    [OK] 25 denied requests in a row: API and connection pool still healthy
 [+] All RBAC 403 forbidden constraints verified successfully.
 
 ======================================================================
@@ -265,110 +205,97 @@ Health check: {'status': 'healthy', 'mysql': True, 'mongodb': True}
 ======================================================================
 
 [*] Step 1: Student creates new complaint...
-    [OK] Complaint #341 created with status 'registered'
+    [OK] Complaint #112 created with status 'registered'
 
 [*] Step 2: Authority assigns complaint to Staff 1 (Ramesh)...
-    [OK] Complaint #341 assigned to staff_id=45, status='assigned'
+    [OK] Complaint #112 assigned to staff_id=3, status='assigned'
 
 [*] Step 3: Staff 1 moves complaint to in_progress...
-    [OK] Complaint #341 updated to status='in_progress'
+    [OK] Complaint #112 updated to status='in_progress'
 
 [*] Step 4: Staff 1 uploads completion photo and marks resolved...
     [OK] Completion photo uploaded successfully
-    [OK] Complaint #341 updated to status='resolved'
+    [OK] Photo refused without a token, served to the reporter
+    [OK] Complaint #112 updated to status='resolved'
 
 [*] Step 5: Student rejects resolution via feedback (rating=2, accept=False)...
-    [OK] Complaint #341 rejected and status is now 'reopened'
+    [OK] Complaint #112 rejected and status is now 'reopened'
 
 [*] Step 6: Admin reassigns reopened complaint to Staff 2 (Suresh)...
-    [OK] Complaint #341 reassigned to staff_id=46, status='assigned'
+    [OK] Complaint #112 reassigned to staff_id=4, status='assigned'
 
 [*] Step 7: Staff 2 moves complaint to in_progress...
-    [OK] Complaint #341 updated to status='in_progress'
+    [OK] Complaint #112 updated to status='in_progress'
 
 [*] Step 8: Staff 2 marks complaint resolved...
-    [OK] Complaint #341 updated to status='resolved'
+    [OK] Complaint #112 updated to status='resolved'
 
 [*] Step 9: Student accepts resolution with 5 stars (accept=True)...
-    [OK] Complaint #341 closed successfully at 2026-11-06T20:38:27
+    [OK] Complaint #112 closed successfully at 2026-11-06T21:37:21
 
 [*] Step 10: Verifying status history audit trail...
-    [OK] Status history recorded 9 transitions in MySQL:
-        None         -> registered   (by user 54): Complaint created
-        registered   -> assigned     (by user 54): Status updated
-        assigned     -> in_progress  (by user 45): Arrived at Classroom 101 with tools
-        in_progress  -> resolved     (by user 45): Replaced faulty switch capacitor
-        resolved     -> reopened     (by user 54): Status updated
-        reopened     -> assigned     (by user 54): Status updated
-        assigned     -> in_progress  (by user 46): Complete wiring harness overhaul
-        in_progress  -> resolved     (by user 46): Entire regulator box and wiring replaced. Tested at all 5 speeds.
-        resolved     -> closed       (by user 54): Status updated
+    [OK] Status history recorded 9 transitions in MySQL, with the real actor:
+        None         -> registered   (by user 12): Complaint created
+        registered   -> assigned     (by user 2): Please attend immediately
+        assigned     -> in_progress  (by user 3): Arrived at Classroom 101 with tools
+        in_progress  -> resolved     (by user 3): Replaced faulty switch capacitor
+        resolved     -> reopened     (by user 12): Fan regulator is still sparking when turned to speed 5
+        reopened     -> assigned     (by user 1): Second inspection required, senior electrician assigned
+        assigned     -> in_progress  (by user 4): Complete wiring harness overhaul
+        in_progress  -> resolved     (by user 4): Entire regulator box and wiring replaced. Tested at all 5 speeds.
+        resolved     -> closed       (by user 12): Working smoothly without any sparks now. Thanks!
 
 ======================================================================
  3. AUTOMATIC ESCALATION & NOTIFICATIONS
 ======================================================================
 
 [*] Creating high-priority complaint for escalation test...
-    [OK] Created complaint #342 (initial escalation_level=0)
-    [OK] Backdated complaint #342 created_at by 72 hours
+    [OK] Created complaint #113 (initial escalation_level=0)
+    [OK] Backdated complaint #113 created_at by 72 hours
 
 [*] Triggering run-escalation-check via POST /analytics/run-escalation-check...
     [OK] Stored procedure run_escalation_check() completed via API
-    [OK] Verified in MySQL: complaint #342 escalated to level 1
-    [OK] Authority verified complaint #342 appears in /analytics/escalations
+    [OK] Verified in MySQL: complaint #113 escalated to level 1
+    [OK] Authority verified complaint #113 appears in /analytics/escalations
 
 [*] Verifying notification delivery in GET /notifications...
-    [OK] Staff fetched 14 notification(s) from MongoDB
-    [OK] Sample notification: title='Complaint Assigned', id='6aeded6a33f60fb1f338470b', read=False
-    [OK] PATCH /notifications/6aeded6a33f60fb1f338470b/read successfully set read=True
+    [OK] Staff fetched 30 notification(s) from MongoDB
+    [OK] Sample notification: title='Feedback Received', id='6aedfb39a0e08b43e20a6e8f', read=False
+    [OK] PATCH /notifications/6aedfb39a0e08b43e20a6e8f/read successfully set read=True
 
 ======================================================================
  [+] ALL LIVE END-TO-END VERIFICATION CHECKS PASSED SUCCESSFULLY
 ======================================================================
 ```
 
----
-
-## 6. Mobile Application Verification (Flutter)
-
-### A. Static Code Analysis (`flutter analyze`)
-Executed in `mobile/`:
-```text
-Analyzing mobile...                                             
-No issues found! (ran in 19.7s)
-```
-
-### B. Widget & Screen Test Suite (`flutter test`)
-Executed in `mobile/`:
-```text
-00:00 +0: loading C:/5th SEM/DBMS/PROJECT/mobile/test/screens_test.dart
-00:00 +0: LoginScreen Widget Tests renders portal title, quick demo role chips, and inputs
-00:00 +1: LoginScreen Widget Tests renders portal title, quick demo role chips, and inputs
-00:00 +2: HomeScreen Widget Tests renders filter chips and FloatingActionButton for student
-00:01 +3: CreateComplaintScreen Widget Tests renders complaint submission form fields and NLP action
-00:01 +4: ComplaintDetailScreen Widget Tests renders detail sections with audit trail and role-gated buttons
-00:01 +5: AnalyticsDashboardScreen Widget Tests renders analytics layout with KPI cards and views
-00:02 +6: RegisterScreen Widget Tests renders registration form fields and student/faculty role toggle
-00:02 +7: NotificationsScreen Widget Tests renders notifications list with items and read state
-00:02 +8: AdminManagementScreen Widget Tests renders 3 admin tabs and displays users, rooms, assets
-00:03 +9: HomeScreen Scope Tabs & Actions Widget Tests renders My Lab/Room tab for faculty
-00:03 +10: HomeScreen Scope Tabs & Actions Widget Tests renders Escalated tab and Admin Management icon for admin
-00:03 +11: ComplaintDetailScreen Priority & Assign Widget Tests renders Priority button and opens dialog for authority
-00:04 +12: All tests passed!
-```
-- **Total Flutter Tests**: 12 passed, 0 failed.
+Note the audit trail: the assignment is attributed to user 2 (the authority) and the reassignment to user 1 (the admin). Before the fix, both were attributed to the reporter.
 
 ---
 
-## 7. Security & Database Hardening Summary
+## 6. Flutter
 
-| Check / Requirement | Target Specification | Verified State |
-| :--- | :--- | :--- |
-| **MySQL User Privileges** | `app_user` host restriction | Restricted strictly to `localhost` (`'app_user'@'localhost'`). Remote access disabled. |
-| **Audit Table Immutability** | No UPDATE / DELETE on audit logs | `status_history`, `audit_log`, and `escalation_log` have `SELECT, INSERT` privileges ONLY. Verified via unit test `test_app_user_cannot_update_or_delete_status_history`. |
-| **Relational Base Tables** | Exactly 16 tables in 3NF | Verified via `SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'` (16 tables). |
-| **Analytical Views** | 7 views | Verified via `SHOW FULL TABLES WHERE Table_type = 'VIEW'` (7 views). |
-| **Automated Escalation** | `EVERY 30 MINUTE` interval | Event `evt_escalation_check` confirmed ENABLED. Procedure uses formula `ep.max_hours * (c.escalation_level + 1)`. |
-| **Environment Secrets** | Passwords/keys out of VCS | Confirmed `.env` is gitignored and 0 commits in `git log --all -- .env`. Default fallback passwords emptied from `config.py`. |
-| **Horizontal Data Isolation** | Student complaint privacy | Verified live: Student attempting to query another student's complaint receives HTTP 403. |
-| **Role-Based Access Control** | 5 distinct roles | 11 RBAC constraint checks verified in `e2e_live.py`. |
+```text
+> flutter analyze
+No issues found!
+
+> flutter test
+00:03 +23: All tests passed!
+
+> flutter build apk --debug
+[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.
+```
+
+---
+
+## 7. Database Verification
+
+| Check | Result |
+|---|---|
+| Objects | 16 tables, 8 views, 6 triggers, 5 procedures (all `SQL SECURITY DEFINER`), 1 event, 27 named indexes |
+| Event | `evt_escalation_check` ENABLED, every 30 minutes, `event_scheduler = ON`; confirmed firing (section 1) |
+| `app_user` | Denied: UPDATE on complaint, assignment, feedback, escalation_log; `users.role_id`, `users.password_hash`; INSERT on status_history, assignment, feedback, escalation_log; DELETE on complaint, users; DROP; `mysql.user`. Allowed: the five procedures |
+| Host | `app_user`, `migration_admin` and `readonly_user` exist on `localhost` only |
+| Secrets | `.env` is gitignored, as are `backups/`, `firebase_credentials.json` and `google-services.json` |
+| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 69 rows with filesort without the indexes; about 9 rows with no filesort with `idx_complaint_status_priority_created` |
+
+`security.sql` and `.env.example` contain a default `app_user` password. That is acceptable for a local demo but must be changed for anything else.

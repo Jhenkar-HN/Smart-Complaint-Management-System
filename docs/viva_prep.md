@@ -262,6 +262,7 @@ ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 5 SECOND;
 -- wait a few seconds, then check escalation_log and last_executed
 ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 30 MINUTE;
 ```
+We tried this: with a 3-second interval it created 17 escalation rows within 8 seconds, and the API then created one notification for each. Note that `ALTER EVENT` restarts the schedule, which fires one more run immediately, so the count can rise once more just after you restore it. Our test saw 18 rows and 18 notifications. Run `.\reset_demo.ps1` afterwards to return to clean data.
 
 ### Transactions and indexes
 
