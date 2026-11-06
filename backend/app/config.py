@@ -53,6 +53,8 @@ class Settings(BaseSettings):
 
     # Firebase Configuration (optional)
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None
+    # How often the API checks for escalations created by the MySQL event, to notify authorities
+    ESCALATION_POLL_SECONDS: int = 60
 
     # CORS Configuration
     CORS_ORIGINS: Annotated[List[str], NoDecode] = ["http://localhost:3000", "http://10.0.2.2:8000"]

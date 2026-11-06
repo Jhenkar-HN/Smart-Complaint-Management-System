@@ -12,7 +12,8 @@ from app.schemas import (
 )
 from app.db import get_mysql_connection
 from app.deps import require_authority
-from app.services.mongo_logging import log_activity, log_notification
+from app.services.mongo_logging import log_activity
+from app.services.notifier import dispatch_pending_escalations
 
 logger = logging.getLogger(__name__)
 
@@ -168,17 +169,15 @@ def trigger_escalation_check(current_user: dict = Depends(require_authority)):
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
 
+        cursor.execute("SELECT COALESCE(MAX(escalation_id), 0) AS last_id FROM escalation_log")
+        last_id = cursor.fetchone()["last_id"]
+        conn.commit()
+
         cursor.callproc('run_escalation_check')
         conn.commit()
 
-        # Check any newly escalated complaints within the last minute
-        cursor.execute("""
-            SELECT el.complaint_id, el.level, el.escalated_to, c.description
-            FROM escalation_log el
-            JOIN complaint c ON el.complaint_id = c.complaint_id
-            WHERE el.escalated_at >= NOW() - INTERVAL 1 MINUTE
-        """)
-        recent_escalations = cursor.fetchall()
+        cursor.execute("SELECT COUNT(*) AS new_rows FROM escalation_log WHERE escalation_id > %s", (last_id,))
+        escalated_count = cursor.fetchone()["new_rows"]
 
         cursor.close()
         conn.close()
@@ -186,20 +185,13 @@ def trigger_escalation_check(current_user: dict = Depends(require_authority)):
         log_activity(
             current_user["user_id"],
             "RUN_ESCALATION_CHECK",
-            details={"escalations_count": len(recent_escalations)}
+            details={"escalations_count": escalated_count}
         )
 
-        for esc in recent_escalations:
-            if esc.get("escalated_to"):
-                log_notification(
-                    user_id=esc["escalated_to"],
-                    complaint_id=esc["complaint_id"],
-                    title=f"Complaint Escalated (Level {esc['level']})",
-                    message=f"Complaint #{esc['complaint_id']} has been escalated due to SLA breach: {esc['description'][:60]}...",
-                    notif_type="escalation"
-                )
+        # Also picks up anything the scheduled event escalated since the last poll
+        dispatch_pending_escalations()
 
-        return {"message": "Escalation check completed", "escalated_count": len(recent_escalations)}
+        return {"message": "Escalation check completed", "escalated_count": escalated_count}
 
     except Exception as e:
         logger.error(f"Error running escalation check: {e}")

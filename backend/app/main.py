@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 import sys
 import os
@@ -16,6 +17,7 @@ from app.db import (
     close_mongodb_clients, ensure_mongodb_indexes, ConnectionReleaseMiddleware
 )
 from app.routers import auth, campus, complaints, analytics, nlp, notifications, admin, files
+from app.services.notifier import dispatch_pending_escalations, get_notifier
 
 # Configure logging
 logging.basicConfig(
@@ -28,6 +30,16 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+
+async def _escalation_notification_loop():
+    """The MySQL event escalates complaints but cannot call FCM, so poll for new escalations."""
+    while True:
+        await asyncio.sleep(settings.ESCALATION_POLL_SECONDS)
+        try:
+            await asyncio.to_thread(dispatch_pending_escalations)
+        except Exception as e:
+            logger.warning(f"Escalation notification check failed: {e}")
 
 
 @asynccontextmanager
@@ -55,10 +67,14 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     logger.info(f"Upload directory: {settings.UPLOAD_DIR}")
 
+    logger.info(f"Push channel: {get_notifier().name}")
+    escalation_task = asyncio.create_task(_escalation_notification_loop())
+
     yield
 
     # Shutdown
     logger.info("Shutting down API")
+    escalation_task.cancel()
     close_mysql_pool()
     close_mongodb_clients()
 
@@ -124,7 +140,8 @@ def health_check():
     health_status = {
         "status": "healthy",
         "mysql": False,
-        "mongodb": False
+        "mongodb": False,
+        "push": get_notifier().name
     }
 
     # Check MySQL

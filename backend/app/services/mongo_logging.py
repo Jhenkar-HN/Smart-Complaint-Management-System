@@ -51,11 +51,14 @@ def log_notification(
     complaint_id: Optional[int],
     title: str,
     message: str,
-    notif_type: str = "general"
-) -> bool:
+    notif_type: str = "general",
+    **extra: Any
+) -> Optional[Any]:
     """
     Log a notification to MongoDB notification_log collection.
     Non-fatal if MongoDB is down or fails.
+
+    Returns the new document's id, or None if it could not be written.
     """
     try:
         db = get_mongodb_database()
@@ -67,13 +70,13 @@ def log_notification(
                 "message": message,
                 "type": notif_type,
                 "read": False,
-                "ts": datetime.now(timezone.utc)
+                "ts": datetime.now(timezone.utc),
+                **extra
             }
-            db[NOTIFICATION_LOG].insert_one(doc)
-            return True
+            return db[NOTIFICATION_LOG].insert_one(doc).inserted_id
     except Exception as e:
         logger.warning(f"Failed to write to MongoDB {NOTIFICATION_LOG}: {e}")
-    return False
+    return None
 
 
 def log_nlp_result(

@@ -205,6 +205,7 @@ def ensure_mongodb_indexes():
         db[NOTIFICATION_LOG].create_index("complaint_id")
         db[NOTIFICATION_LOG].create_index("ts")
         db[NOTIFICATION_LOG].create_index([("user_id", 1), ("ts", -1)])
+        db[NOTIFICATION_LOG].create_index("escalation_id", sparse=True)
 
         # NLP results indexes
         db[NLP_RESULTS].create_index("complaint_id")

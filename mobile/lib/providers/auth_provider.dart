@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
+import '../services/push_service.dart';
 import '../services/storage_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -29,6 +30,7 @@ class AuthProvider extends ChangeNotifier {
         final user = await ApiService.getCurrentUser();
         if (user != null) {
           _user = user;
+          PushService.registerToken();
         } else {
           // If offline/server issue, try cached user data
           final cachedData = await StorageService.getUserData();
@@ -56,6 +58,7 @@ class AuthProvider extends ChangeNotifier {
     if (result['success'] == true) {
       _user = result['user'] as AppUser;
       notifyListeners();
+      PushService.registerToken();
       return true;
     } else {
       _errorMessage = result['error'] as String? ?? 'Invalid credentials';
@@ -98,6 +101,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await PushService.unregisterToken();
     await StorageService.clearAll();
     _user = null;
     notifyListeners();

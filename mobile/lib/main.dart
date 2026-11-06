@@ -5,9 +5,11 @@ import 'providers/auth_provider.dart';
 import 'providers/complaints_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/push_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PushService.init(); // Not awaited: the app must start even if Firebase is missing or slow
   runApp(const CampusComplaintApp());
 }
 
@@ -24,6 +26,7 @@ class CampusComplaintApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Smart Campus Resource & Complaints',
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: PushService.messengerKey,
         theme: ThemeData(
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(

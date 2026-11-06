@@ -107,6 +107,33 @@ class ApiService {
     return null;
   }
 
+  // --- PUSH DEVICE TOKENS ---
+  static Future<void> registerDeviceToken(String token, String platform) async {
+    final url = Uri.parse('${ApiConfig.baseUrl}/auth/device-token');
+    try {
+      await client.post(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({'token': token, 'platform': platform}),
+      );
+    } catch (e) {
+      debugPrint('registerDeviceToken error: $e');
+    }
+  }
+
+  static Future<void> removeDeviceToken(String token) async {
+    final url = Uri.parse('${ApiConfig.baseUrl}/auth/device-token');
+    try {
+      await client.delete(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({'token': token}),
+      );
+    } catch (e) {
+      debugPrint('removeDeviceToken error: $e');
+    }
+  }
+
   // --- CAMPUS DATA ---
   static Future<List<Building>> getBuildings() async {
     final url = Uri.parse('${ApiConfig.baseUrl}/campus/buildings');

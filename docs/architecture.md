@@ -140,6 +140,7 @@
 - `POST /auth/login` - Login and get JWT token
 - `GET /auth/me` - Get current user info
 - `POST /auth/device-token` - Register FCM token
+- `DELETE /auth/device-token` - Remove token on logout
 
 *Campus Data (`/campus`):*
 - `GET /buildings` - List all buildings
@@ -203,12 +204,12 @@
 - Input sanitization: Pydantic validators
 
 **Notification Service:**
-- **Interface**: Notifier abstract class
+- **Interface**: `Notifier` abstract class in `app/services/notifier.py`
 - **Implementations**:
-  - `FirebaseNotifier`: FCM push notifications (production)
-  - `LogNotifier`: Console + MongoDB logs (development)
+  - `FirebaseNotifier`: FCM push, used only when `FIREBASE_CREDENTIALS_PATH` is set
+  - `LogNotifier`: Default. No push is sent; the MongoDB in-app list is the only channel
 - **Events**: Status change, assignment, escalation, feedback
-- **Delivery**: To reporter, assigned staff, authority (on escalation)
+- **Delivery**: To reporter, assigned staff, authority (on escalation). Runs after commit, on a background thread, and errors are caught, so it cannot affect the transaction
 
 **Activity Logger:**
 - Logs key actions to MongoDB (login, register, create complaint, assign, status change, feedback, photo upload, admin changes). It does not log every request.
@@ -383,12 +384,12 @@
      - INSERT INTO status_history (remarks = 'Escalated to level X')
      - INSERT INTO audit_log
 
-3. Next API Request (any endpoint, any user)
-   - Notifier checks for new escalations in MongoDB
-   - Sends notification to authority user
+3. API background task (every 60 seconds; MySQL itself cannot call FCM)
+   - Reads recent escalation_log rows not yet in MongoDB notification_log
+   - Records an in-app notification for the authority and attempts a push
 
 4. Authority User
-   - Receives notification (FCM or on next app open)
+   - Receives a push (if FCM is configured) or sees it in the in-app list
    - Views escalated complaints list
    - Takes action (reassign, change priority, etc.)
 ```
@@ -421,7 +422,7 @@
      - INSERT INTO audit_log
      - COMMIT
 
-4. API → Notifier
+4. API → Notifier (after commit)
    - Notify assigned staff of feedback
 
 5. API → Mobile App

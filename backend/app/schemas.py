@@ -89,8 +89,12 @@ class TokenResponse(BaseModel):
 
 
 class DeviceTokenCreate(BaseModel):
-    token: str = Field(..., max_length=500)
+    token: str = Field(..., min_length=1, max_length=500)
     platform: str = Field(..., pattern="^(android|ios|web)$")
+
+
+class DeviceTokenRemove(BaseModel):
+    token: str = Field(..., min_length=1, max_length=500)
 
 
 # User Schemas

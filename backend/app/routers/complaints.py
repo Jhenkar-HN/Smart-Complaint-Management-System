@@ -22,7 +22,8 @@ from app.db import get_mysql_connection, get_mongodb_database, ATTACHMENT_METADA
 from app.deps import get_current_active_user, require_admin, require_authority
 from app.security import validate_file_upload, sanitize_filename
 from app.config import settings
-from app.services.mongo_logging import log_activity, log_notification
+from app.services.mongo_logging import log_activity
+from app.services.notifier import notify
 
 logger = logging.getLogger(__name__)
 
@@ -453,7 +454,7 @@ def assign_complaint(
             entity_id=complaint_id,
             details={"staff_id": assignment.staff_id, "remarks": assignment.remarks}
         )
-        log_notification(
+        notify(
             user_id=assignment.staff_id,
             complaint_id=complaint_id,
             title="Complaint Assigned",
@@ -461,7 +462,7 @@ def assign_complaint(
             notif_type="assignment"
         )
         if reporter_id:
-            log_notification(
+            notify(
                 user_id=reporter_id,
                 complaint_id=complaint_id,
                 title="Complaint Assigned",
@@ -592,7 +593,7 @@ def update_complaint_status(
             details={"status": status_update.status.value, "remarks": status_update.remarks}
         )
         if complaint.get("reporter_id"):
-            log_notification(
+            notify(
                 user_id=complaint["reporter_id"],
                 complaint_id=complaint_id,
                 title="Complaint Status Updated",
@@ -600,7 +601,7 @@ def update_complaint_status(
                 notif_type="status_change"
             )
         if staff_id and staff_id != current_user["user_id"]:
-            log_notification(
+            notify(
                 user_id=staff_id,
                 complaint_id=complaint_id,
                 title="Complaint Status Updated",
@@ -649,6 +650,12 @@ def submit_feedback(
         if complaint["status"] != "resolved":
             raise HTTPException(status_code=400, detail="Complaint must be resolved")
 
+        cursor.execute(
+            "SELECT staff_id FROM assignment WHERE complaint_id = %s AND is_active = TRUE",
+            (complaint_id,)
+        )
+        staff_row = cursor.fetchone()
+
         # Call stored procedure
         cursor.callproc('close_complaint', [
             complaint_id,
@@ -670,6 +677,15 @@ def submit_feedback(
             entity_id=complaint_id,
             details={"rating": feedback.rating, "accept": feedback.accept}
         )
+        if staff_row:
+            notify(
+                user_id=staff_row["staff_id"],
+                complaint_id=complaint_id,
+                title="Feedback Received",
+                message=f"Complaint #{complaint_id} was {status_msg} by the reporter "
+                        f"(rating {feedback.rating}/5).",
+                notif_type="feedback"
+            )
         return MessageResponse(message=f"Feedback submitted, complaint {status_msg}")
 
     except HTTPException:

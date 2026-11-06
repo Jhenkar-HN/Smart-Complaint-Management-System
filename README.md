@@ -473,23 +473,42 @@ python -m nlp.train
 
 ## 🔔 Notifications
 
-### Implementation
-Two notification strategies:
+### How it works
+Every notification goes through `notify()` in `backend/app/services/notifier.py`:
 
-1. **FirebaseNotifier** (production): Requires `firebase_credentials_path` in .env
-2. **LogNotifier** (development): Logs to MongoDB + console
+1. It is written to MongoDB `notification_log`, which is what the app's Notifications screen shows.
+2. A push is attempted through the active `Notifier`:
+   - **`FirebaseNotifier`**: real FCM push. Used only when `FIREBASE_CREDENTIALS_PATH` is set in `.env`.
+   - **`LogNotifier`** (default): no push is sent. The in-app list is the only channel.
 
-### Setup Firebase (Optional)
-1. Create Firebase project at https://console.firebase.google.com
-2. Download service account JSON
-3. Set `FIREBASE_CREDENTIALS_PATH` in .env
-4. Add Firebase to Flutter app (google-services.json)
+Pushes run after the database commit, on a background thread, and all errors are caught, so a Firebase failure can never affect a complaint. Each log entry records its `delivery` state (`sent`, `failed`, `no_device`, `in_app_only`). `GET /health` shows which channel is active in its `push` field. Tokens that FCM reports as dead are deleted from `device_token`.
 
-### Notification Triggers
-- Complaint assigned → Staff
-- Status changed → Reporter
-- Escalated → Authority
-- Feedback given → Staff
+| Event | Who is notified |
+|---|---|
+| Complaint assigned | Staff member and reporter |
+| Status changed | Reporter and assigned staff |
+| Feedback given | Assigned staff |
+| Complaint escalated | The authority it was escalated to |
+
+Escalations are created inside MySQL by `evt_escalation_check`, which cannot call FCM. The API therefore checks `escalation_log` every 60 seconds (`ESCALATION_POLL_SECONDS`) and notifies each new escalation exactly once.
+
+The Flutter app registers its token with `POST /auth/device-token` after login and removes it with `DELETE /auth/device-token` on logout (`mobile/lib/services/push_service.dart`).
+
+### Turning on real FCM
+**Status:** tested only with a mocked Firebase client (`tests/test_notifications.py`). No push has been delivered to a real phone yet, because that needs a Firebase project, which only your team can create. Without these steps the system works fully, with in-app notifications only.
+
+1. Create a project at https://console.firebase.google.com (Analytics is not needed).
+2. **Android app config:** in Project settings, choose *Add app* > Android, and enter the package name `com.rvce.campus.mobile`. Download `google-services.json` and put it at `mobile/android/app/google-services.json`. The Gradle build applies the Google Services plugin automatically when this file exists.
+3. **Server key:** in Project settings > *Service accounts*, click *Generate new private key*. Save the file as `firebase_credentials.json` in the project root (it is gitignored, so never commit it).
+4. Add this line to `.env`:
+   ```
+   FIREBASE_CREDENTIALS_PATH=C:/5th SEM/DBMS/PROJECT/firebase_credentials.json
+   ```
+5. Restart the API and check that `http://localhost:8000/health` shows `"push": "firebase"`. If it still shows `"log"`, see `backend/app.log` for the reason.
+6. Rebuild and install the app (`flutter build apk --debug`), log in, and allow notifications when asked.
+7. Test it: log in as staff on the phone and put the app in the background. On another device, or in Swagger, assign a complaint to that staff member as the authority. The phone should show a notification within a few seconds.
+
+Both JSON files are secrets. They are listed in `.gitignore`, so check `git status` before committing.
 
 ---
 

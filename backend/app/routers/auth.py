@@ -11,7 +11,9 @@ import time
 
 import mysql.connector
 
-from app.schemas import UserRegister, UserLogin, TokenResponse, DeviceTokenCreate, MessageResponse
+from app.schemas import (
+    UserRegister, UserLogin, TokenResponse, DeviceTokenCreate, DeviceTokenRemove, MessageResponse
+)
 from app.security import hash_password, verify_password, create_access_token
 from app.db import get_mysql_connection
 from app.deps import get_current_active_user
@@ -230,11 +232,18 @@ def register_device_token(
         conn = get_mysql_connection()
         cursor = conn.cursor()
 
+        # A token identifies a device. If another account logged in on this device earlier,
+        # that account must stop receiving its pushes here.
+        cursor.execute(
+            "DELETE FROM device_token WHERE token = %s AND user_id <> %s",
+            (token_data.token, current_user["user_id"])
+        )
+
         # Insert or update device token
         cursor.execute(
             """INSERT INTO device_token (user_id, token, platform, updated_at)
                VALUES (%s, %s, %s, NOW())
-               ON DUPLICATE KEY UPDATE updated_at = NOW()""",
+               ON DUPLICATE KEY UPDATE platform = VALUES(platform), updated_at = NOW()""",
             (current_user["user_id"], token_data.token, token_data.platform)
         )
         conn.commit()
@@ -249,4 +258,30 @@ def register_device_token(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error registering device token"
+        )
+
+
+@router.delete("/device-token", response_model=MessageResponse)
+def remove_device_token(
+    token_data: DeviceTokenRemove,
+    current_user: dict = Depends(get_current_active_user)
+):
+    """Stop pushes to this device for the current user (called on logout)"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "DELETE FROM device_token WHERE token = %s AND user_id = %s",
+            (token_data.token, current_user["user_id"])
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return MessageResponse(message="Device token removed")
+
+    except Exception as e:
+        logger.error(f"Error removing device token: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error removing device token"
         )

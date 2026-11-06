@@ -24,6 +24,9 @@ email-validator>=2.1.0
 python-dotenv>=1.0.0
 python-dateutil>=2.8.2
 
+# Push notifications (only used when FIREBASE_CREDENTIALS_PATH is set)
+firebase-admin>=6.5.0
+
 # NLP
 scikit-learn>=1.5.0
 rapidfuzz>=3.5.2
