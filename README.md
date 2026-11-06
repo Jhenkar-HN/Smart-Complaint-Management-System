@@ -64,9 +64,51 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 ```
 
 **Key behaviors of `start_all.ps1`**:
-- **MongoDB**: Launches `mongod.exe` with `--dbpath "C:\Users\jhenk\mongodb\data"` via detached WMI process. **Survives terminal closure** so you can run it from a fresh terminal and close the window without killing the database daemon.
+- **MongoDB**: If it is not already running, uses a `mongod` Windows service when one exists. Otherwise (or if the service cannot be started) it launches `mongod.exe` as a detached process with `--dbpath "C:\Users\jhenk\mongodb\data"`, which **survives closing the terminal**. That path is specific to the development laptop; on another machine, install MongoDB as a service or edit the paths at the top of the script.
 - **MySQL & Event Scheduler**: Validates MySQL connectivity and verifies `event_scheduler = ON` (automatically turns it ON and executes `SET PERSIST event_scheduler = ON` if needed).
-- **FastAPI**: Starts backend on `0.0.0.0:8000`, polls `/health`, and prints formatted health JSON confirming `status: healthy`, `mysql: true`, and `mongodb: true`.
+- **FastAPI**: Starts backend on `0.0.0.0:8000`, polls `/health`, and prints formatted health JSON confirming `status: healthy`, `mysql: true`, and `mongodb: true`. It also prints the **Phone URL** to enter in the app.
+
+### Reset, Backup and Restore
+
+```powershell
+.\reset_demo.ps1                              # Back up, reseed MySQL, clear MongoDB, remove photos, print credentials
+.\reset_demo.ps1 -Rebuild                     # Also recreate the database from sql\ (stops the API; restart it after)
+.\backup.ps1                                  # Save everything to backups\<timestamp>\
+.\restore.ps1 -BackupDir backups\<timestamp>  # Replace current data with that backup (asks for confirmation)
+```
+
+- **The seed is fixed**, so every reset gives the same 68 complaints with the same IDs, which the demo script relies on.
+- **Backups** contain `mysql.sql` (`mysqldump --routines --triggers --events`), MongoDB data (`mongodump` if installed, otherwise a Python JSON export) and the photos. The `backups\` folder is gitignored because it holds password hashes.
+- **What has been tested:** reset, rebuild, and a full backup, reset and restore round trip, with identical table counts, complaint checksums, MongoDB documents and photos afterwards. The `mongod` Windows service branch of `start_all.ps1` and the `mongodump`/`mongorestore` branches have **not** been run, because neither is installed on the development laptop.
+
+### Demo-Day Checklist
+
+**The day before**
+- [ ] Run `.\backup.ps1` and copy the newest `backups\` folder to a USB drive.
+- [ ] Install the APK on the phone and complete one full complaint on it, end to end.
+- [ ] Run the firewall command (see *Running on a Physical Phone*) and open `http://<laptop-ip>:8000/health` in the phone's browser.
+- [ ] Find out whether the venue's Wi-Fi lets devices reach each other. If not, or if you are unsure, plan to use a phone hotspot.
+- [ ] Practise the script in `docs/viva_prep.md` once, timed.
+- [ ] Prepare a fallback: `flutter run -d chrome` from `mobile\` shows the same app in a browser if the phone fails.
+
+**30 minutes before**
+- [ ] Plug in the laptop and turn off sleep and Windows Update restarts.
+- [ ] Connect the laptop and phone to the same network.
+- [ ] Run `.\start_all.ps1`. Confirm `status: healthy`, `mysql: true`, `mongodb: true`, and note the **Phone URL**.
+- [ ] Run `.\reset_demo.ps1` for clean, known data.
+- [ ] Set the Phone URL in the app (gear icon, then **Test**, then **Save**). The IP changes between networks.
+- [ ] Log in once on the phone with each role you will use, then log out.
+- [ ] Open a MySQL Workbench or `mysql` window on `campus_complaint_db`, and open `http://localhost:8000/docs` and `docs/er_diagram.png`.
+
+**If something goes wrong during the demo**
+| Problem | Fix |
+|---|---|
+| App shows "Cannot reach the server" | Check the phone's Wi-Fi, reopen the gear icon, and use **Test**. Check `/health` in the phone's browser. |
+| API not responding | Run `.\stop_all.ps1`, then `.\start_all.ps1`. |
+| Data got messy | Run `.\reset_demo.ps1`. It takes a few seconds and works with the API running. |
+| Phone or APK fails | Use `flutter run -d chrome` from `mobile\`. |
+| MongoDB down | The core workflow still works. Run `.\start_all.ps1` to bring it back. |
+| Everything is broken | Run `.\restore.ps1` for the latest backup, then `.\start_all.ps1`. |
 
 ---
 

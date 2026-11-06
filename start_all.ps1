@@ -33,12 +33,34 @@ try {
 if ($mongoPortOpen) {
     Write-Host "[OK] MongoDB is already running on port 27017."
 } else {
-    Write-Host "[*] Launching MongoDB via WMI (detached process)..."
-    $mongoCmd = "`"$mongoBin`" --dbpath `"$mongoData`" --logpath `"$mongoLog`" --logappend --bind_ip 127.0.0.1,::1 --port 27017"
-    $wmiRes = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $mongoCmd }
-    if ($wmiRes.ReturnValue -ne 0) {
-        # Fallback to Start-Process
-        Start-Process -FilePath $mongoBin -ArgumentList "--dbpath `"$mongoData`" --logpath `"$mongoLog`" --logappend --bind_ip 127.0.0.1,::1 --port 27017" -WindowStyle Hidden
+    # Prefer a mongod Windows service if one is installed
+    $mongoService = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^mongo' } | Select-Object -First 1
+    $startedByService = $false
+    if ($mongoService) {
+        Write-Host "[*] Starting MongoDB Windows service '$($mongoService.Name)'..."
+        try {
+            Start-Service -Name $mongoService.Name
+            $startedByService = $true
+        } catch {
+            Write-Host "[!] Could not start the service (this may need an Administrator terminal): $($_.Exception.Message)"
+            Write-Host "[*] Falling back to starting mongod directly..."
+        }
+    }
+
+    if (-not $startedByService) {
+        if (-not (Test-Path $mongoBin)) {
+            Write-Host "[!] MongoDB is not running and mongod.exe was not found. Install MongoDB or add it to PATH."
+            Write-Host "[!] Continuing without it: logs, notifications and photo metadata will be limited."
+        } else {
+            New-Item -ItemType Directory -Force -Path $mongoData | Out-Null
+            Write-Host "[*] Launching MongoDB via WMI (detached process)..."
+            $mongoCmd = "`"$mongoBin`" --dbpath `"$mongoData`" --logpath `"$mongoLog`" --logappend --bind_ip 127.0.0.1,::1 --port 27017"
+            $wmiRes = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $mongoCmd }
+            if ($wmiRes.ReturnValue -ne 0) {
+                # Fallback to Start-Process
+                Start-Process -FilePath $mongoBin -ArgumentList "--dbpath `"$mongoData`" --logpath `"$mongoLog`" --logappend --bind_ip 127.0.0.1,::1 --port 27017" -WindowStyle Hidden
+            }
+        }
     }
 
     # Wait up to 10 seconds for MongoDB port to open
@@ -133,6 +155,17 @@ try {
     Write-Host "    API Root:    http://localhost:8000"
     Write-Host "    Swagger UI:  http://localhost:8000/docs"
     Write-Host "    Health:      http://localhost:8000/health"
+
+    # The address a phone on the same Wi-Fi should use: the adapter with the default route
+    $defaultRoute = Get-NetRoute -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue |
+        Sort-Object RouteMetric | Select-Object -First 1
+    if ($defaultRoute) {
+        $lanIp = (Get-NetIPAddress -InterfaceIndex $defaultRoute.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Select-Object -First 1).IPAddress
+        if ($lanIp) {
+            Write-Host "    Phone URL:   http://${lanIp}:8000  (enter this with the gear icon in the app)"
+        }
+    }
 } catch {
     Write-Host "[!] Could not fetch health check: $_"
     exit 1

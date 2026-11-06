@@ -40,6 +40,15 @@ try {
 
 # 2. Stop MongoDB
 Write-Host "[*] Stopping MongoDB..."
+$mongoService = Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^mongo' -and $_.Status -eq 'Running' } | Select-Object -First 1
+if ($mongoService) {
+    try {
+        Stop-Service -Name $mongoService.Name
+        Write-Host "[OK] Stopped MongoDB Windows service '$($mongoService.Name)'."
+    } catch {
+        Write-Host "[!] Could not stop the MongoDB service (this may need an Administrator terminal)."
+    }
+}
 $mongoProcs = Get-Process mongod -ErrorAction SilentlyContinue
 if ($mongoProcs) {
     foreach ($m in $mongoProcs) {
@@ -76,3 +85,4 @@ if (-not $apiListening -and -not $mongoListening) {
     if ($mongoListening) { Write-Host "[!] Warning: Port 27017 is still active." }
 }
 Write-Host "=========================================================="
+
