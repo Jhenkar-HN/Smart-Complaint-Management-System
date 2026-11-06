@@ -200,21 +200,21 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
             children: [
               RadioListTile<String>(
                 title: const Text('Low', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
-                subtitle: const Text('Standard SLA: 72 hours'),
+                subtitle: const Text('Escalates after 168 hours'),
                 value: 'low',
                 groupValue: selectedPriority,
                 onChanged: (val) => setDialogState(() => selectedPriority = val!),
               ),
               RadioListTile<String>(
                 title: Text('Medium', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amber.shade800)),
-                subtitle: const Text('Standard SLA: 48 hours'),
+                subtitle: const Text('Escalates after 96 hours'),
                 value: 'medium',
                 groupValue: selectedPriority,
                 onChanged: (val) => setDialogState(() => selectedPriority = val!),
               ),
               RadioListTile<String>(
                 title: const Text('High', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
-                subtitle: const Text('Urgent SLA: 24 hours'),
+                subtitle: const Text('Escalates after 48 hours'),
                 value: 'high',
                 groupValue: selectedPriority,
                 onChanged: (val) => setDialogState(() => selectedPriority = val!),

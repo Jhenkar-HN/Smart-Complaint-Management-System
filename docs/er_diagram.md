@@ -2,6 +2,22 @@
 
 ## Smart Campus Resource & Complaint Management System
 
+### Exporting This Diagram to an Image
+
+`docs/er_diagram.png` is not in the repository: no Mermaid renderer is installed on the development machine. To create it, use either option:
+
+**Option 1, in the browser (no install):** open https://mermaid.live, paste the code block below (without the ```` ```mermaid ```` fence lines), then use **Actions > PNG** or **SVG**. Save the file as `docs/er_diagram.png`.
+
+**Option 2, from the command line (needs Node.js, which is installed).** Save the code block as `er.mmd`, then run this from the `docs` folder. It downloads the Mermaid CLI and uses your installed Chrome:
+
+```powershell
+Set-Content -Path puppeteer.json -Value '{"executablePath":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"}'
+$env:PUPPETEER_SKIP_DOWNLOAD = "1"
+npx.cmd -y @mermaid-js/mermaid-cli -i er.mmd -o er_diagram.png -p puppeteer.json -s 3 -b white
+```
+
+Some Markdown viewers, including GitHub and the VS Code Mermaid extension, also show the diagram directly.
+
 ### ER Diagram (Mermaid Syntax)
 
 ```mermaid

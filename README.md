@@ -369,55 +369,7 @@ Run the complete automated test suite (32 unit/integration tests and live end-to
 
 ### Viva Demonstration Script
 
-1. **Show Database Schema**
-   ```sql
-   SHOW TABLES;
-   DESCRIBE complaint;
-   SELECT * FROM building;
-   ```
-
-2. **Demonstrate 3NF**
-   - Walk through `docs/normalization.md`
-   - Show functional dependencies
-   - Explain decomposition steps
-
-3. **Trigger Demo - Invalid Transition**
-   ```sql
-   -- Try invalid status transition (registered -> resolved)
-   UPDATE complaint SET status = 'resolved' WHERE complaint_id = 1;
-   -- Should fail with error
-   ```
-
-4. **Procedure Demo - Assignment with Rollback**
-   ```sql
-   -- Try assigning to non-maintenance user (should rollback)
-   CALL assign_complaint(1, <student_user_id>, 1, 'Test');
-   -- Verify no changes made
-   ```
-
-5. **View Demo**
-   ```sql
-   SELECT * FROM open_complaints_by_building;
-   SELECT * FROM staff_workload;
-   SELECT * FROM recurring_faults_per_asset;
-   ```
-
-6. **Escalation Demo**
-   ```sql
-   CALL run_escalation_check();
-   SELECT * FROM escalation_log ORDER BY escalated_at DESC LIMIT 5;
-   ```
-
-7. **Analytics via API**
-   - Open http://localhost:8000/docs
-   - Login as authority
-   - Test `/analytics/stats`, `/analytics/buildings`, `/analytics/staff-workload`
-
-8. **Mobile App Demo**
-   - Login as student → Create complaint with photo
-   - Login as admin → Assign to staff
-   - Login as staff → Update status → Upload completion photo
-   - Login as student → Give feedback → Accept/Reject
+See [`docs/viva_prep.md`](docs/viva_prep.md): a timed 10-minute demo with exact clicks and SQL, 40 likely questions with model answers, and a list of things not to claim.
 
 ---
 
