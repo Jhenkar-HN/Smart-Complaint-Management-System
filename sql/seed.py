@@ -6,6 +6,7 @@ Run: python seed.py
 """
 
 import os
+import sys
 import mysql.connector
 from datetime import datetime, timedelta
 import random
@@ -15,6 +16,9 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+
+# Fixed seed: every reset produces the same demo data, so the demo script stays valid
+random.seed(42)
 
 # Database connection parameters
 DB_CONFIG = {
@@ -51,9 +55,18 @@ def clear_data(cursor):
         'room', 'floor', 'building', 'users'
     ]
     for table in tables:
-        cursor.execute(f"DELETE FROM {table}")
+        # Table names come from the fixed list above; TRUNCATE also restarts AUTO_INCREMENT
+        cursor.execute(f"TRUNCATE TABLE {table}")
     cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
     print("Data cleared.")
+
+def stamp_history(cursor, complaint_id, changed_by, changed_at, remarks):
+    """Backdate the status_history row the trigger just wrote (seed data only, runs as root)."""
+    cursor.execute(
+        """UPDATE status_history SET changed_by = %s, changed_at = %s, remarks = %s
+           WHERE complaint_id = %s ORDER BY history_id DESC LIMIT 1""",
+        (changed_by, changed_at, remarks, complaint_id)
+    )
 
 def seed_buildings_floors_rooms(cursor):
     """Seed buildings, floors, and rooms"""
@@ -267,6 +280,9 @@ def seed_faculty_and_update_rooms(cursor, users, roles, rooms):
             "UPDATE room SET incharge_id = %s WHERE room_id = %s",
             (faculty_user_id, lab_room_id)
         )
+
+    # The seeded HOD is the escalation authority for every building
+    cursor.execute("UPDATE building SET authority_id = %s", (users['EMP-HOD-001'][0],))
 
     print(f"Created {len(faculty_identifiers)} faculty records and assigned in-charges.")
 
@@ -493,8 +509,10 @@ def seed_complaints(cursor, users, roles):
             (reporter_id, room_id, asset_id, category_id, description, priority, 'registered', created_at, created_at)
         )
         complaint_id = cursor.lastrowid
+        stamp_history(cursor, complaint_id, reporter_id, created_at, 'Complaint created')
 
-        # Build lifecycle based on target status
+        # Build lifecycle based on target status.
+        # Each UPDATE fires the trigger that writes status_history; stamp_history then backdates it.
         if target_status != 'registered':
             # Assign to staff
             staff_id = random.choice(staff_ids)
@@ -505,16 +523,11 @@ def seed_complaints(cursor, users, roles):
                 (complaint_id, staff_id, admin_id, assigned_at, 'Assigned to maintenance staff', True)
             )
 
-            # Update to assigned (bypass trigger by direct update with caution - for seed only)
             cursor.execute(
                 "UPDATE complaint SET status = 'assigned', updated_at = %s WHERE complaint_id = %s",
                 (assigned_at, complaint_id)
             )
-            cursor.execute(
-                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (complaint_id, 'registered', 'assigned', admin_id, assigned_at, 'Assigned to staff')
-            )
+            stamp_history(cursor, complaint_id, admin_id, assigned_at, 'Assigned to staff')
 
         if target_status in ('in_progress', 'resolved', 'closed', 'reopened'):
             # Move to in_progress
@@ -523,11 +536,7 @@ def seed_complaints(cursor, users, roles):
                 "UPDATE complaint SET status = 'in_progress', updated_at = %s WHERE complaint_id = %s",
                 (in_progress_at, complaint_id)
             )
-            cursor.execute(
-                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (complaint_id, 'assigned', 'in_progress', staff_id, in_progress_at, 'Work started')
-            )
+            stamp_history(cursor, complaint_id, staff_id, in_progress_at, 'Work started')
 
         if target_status in ('resolved', 'closed', 'reopened'):
             # Move to resolved
@@ -536,11 +545,7 @@ def seed_complaints(cursor, users, roles):
                 "UPDATE complaint SET status = 'resolved', updated_at = %s WHERE complaint_id = %s",
                 (resolved_at, complaint_id)
             )
-            cursor.execute(
-                """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (complaint_id, 'in_progress', 'resolved', staff_id, resolved_at, 'Issue fixed')
-            )
+            stamp_history(cursor, complaint_id, staff_id, resolved_at, 'Issue fixed')
 
         if has_feedback:
             # Add feedback
@@ -555,15 +560,16 @@ def seed_complaints(cursor, users, roles):
             )
 
             if is_closed:
-                # Close complaint
+                # Close complaint. The trigger sets closed_at = NOW() on the transition, so the
+                # historical closed_at needs a second UPDATE or resolution times would be wrong.
                 cursor.execute(
-                    "UPDATE complaint SET status = 'closed', closed_at = %s, updated_at = %s WHERE complaint_id = %s",
-                    (feedback_at, feedback_at, complaint_id)
+                    "UPDATE complaint SET status = 'closed' WHERE complaint_id = %s",
+                    (complaint_id,)
                 )
+                stamp_history(cursor, complaint_id, reporter_id, feedback_at, 'Feedback accepted')
                 cursor.execute(
-                    """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
-                       VALUES (%s, %s, %s, %s, %s, %s)""",
-                    (complaint_id, 'resolved', 'closed', reporter_id, feedback_at, 'Feedback accepted')
+                    "UPDATE complaint SET closed_at = %s WHERE complaint_id = %s",
+                    (feedback_at, complaint_id)
                 )
             else:
                 # Reopen complaint
@@ -571,11 +577,7 @@ def seed_complaints(cursor, users, roles):
                     "UPDATE complaint SET status = 'reopened', updated_at = %s WHERE complaint_id = %s",
                     (feedback_at, complaint_id)
                 )
-                cursor.execute(
-                    """INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, changed_at, remarks)
-                       VALUES (%s, %s, %s, %s, %s, %s)""",
-                    (complaint_id, 'resolved', 'reopened', reporter_id, feedback_at, 'Feedback rejected, needs rework')
-                )
+                stamp_history(cursor, complaint_id, reporter_id, feedback_at, 'Feedback rejected, needs rework')
 
         # Create some recurring faults (same asset, multiple complaints)
         if i < 10 and asset_id and random.random() < 0.5:
@@ -637,10 +639,12 @@ def main():
         print(f"Database error: {err}")
         if conn:
             conn.rollback()
+        sys.exit(1)
     except Exception as e:
         print(f"Error: {e}")
         if conn:
             conn.rollback()
+        sys.exit(1)
     finally:
         if cursor:
             cursor.close()

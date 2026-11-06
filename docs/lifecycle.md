@@ -16,6 +16,7 @@ stateDiagram-v2
     assigned --> assigned: Reassignment
     
     in_progress --> resolved: Staff Marks Complete
+    in_progress --> assigned: Reassignment Mid-Work
     
     resolved --> closed: Reporter Accepts (accept=true)
     resolved --> reopened: Reporter Rejects (accept=false)
@@ -92,7 +93,7 @@ stateDiagram-v2
   - Staff updates status with remarks
   - Staff can upload progress photos
   - Time tracking for resolution metrics
-- **Exit Conditions**: Staff marks issue as resolved
+- **Exit Conditions**: Staff marks issue as resolved, or admin/authority reassigns to other staff → `assigned`
 - **Validation**: Only assigned staff can move to this state
 
 ### 4. **resolved**
@@ -139,6 +140,7 @@ stateDiagram-v2
 | **assigned** | in_progress | Staff starts work |
 | **assigned** | assigned | Reassignment (new staff) |
 | **in_progress** | resolved | Staff completes work |
+| **in_progress** | assigned | Reassignment mid-work (admin/authority) |
 | **resolved** | closed | Feedback: accept (`accept = true`) |
 | **resolved** | reopened | Feedback: reject (`accept = false`) |
 | **reopened** | assigned | Admin/authority reassigns |
@@ -152,7 +154,7 @@ The `trg_complaint_before_update` trigger enforces the state machine:
 registered → in_progress   -- MUST assign first
 registered → resolved      -- Cannot skip assignment + work
 assigned → closed          -- Must work + resolve + feedback
-in_progress → assigned     -- Cannot go backwards
+in_progress → reopened     -- Only a resolved complaint can be rejected
 resolved → registered      -- Cannot restart
 closed → *                 -- Cannot exit terminal state
 ```
@@ -185,13 +187,14 @@ closed → *                 -- Cannot exit terminal state
 | Transition | Allowed Roles | Implementation |
 |-----------|---------------|----------------|
 | registered → assigned | admin, authority | `assign_complaint` procedure |
-| assigned → in_progress | assigned maintenance_staff | `update_complaint_status` |
-| in_progress → resolved | assigned maintenance_staff | `update_complaint_status` |
+| assigned → in_progress | assigned maintenance_staff, authority, admin | `update_complaint_status` |
+| in_progress → resolved | assigned maintenance_staff, authority, admin | `update_complaint_status` |
+| assigned/in_progress → assigned | admin, authority | `assign_complaint` (reassignment) |
 | resolved → closed | reporter (student/faculty) | `close_complaint` procedure |
 | resolved → reopened | reporter (student/faculty) | `close_complaint` procedure |
 | reopened → assigned | admin, authority | `assign_complaint` procedure |
 
-**Access Control**: Enforced by FastAPI dependencies (`RoleChecker`, role-specific endpoints)
+**Access Control**: Enforced in the API. `PATCH /status` accepts only in_progress and resolved; assigning goes through `/assign` and closing or reopening only through the reporter's `/feedback`.
 
 ---
 
@@ -243,7 +246,7 @@ CREATE TABLE status_history (
 );
 ```
 
-**Automatic Logging**: `trg_complaint_after_update` creates history entries
+**Automatic Logging**: `trg_complaint_after_update` creates history entries. The stored procedures publish the acting user and remarks in session variables (`@actor_user_id`, `@status_remarks`), which the trigger reads, so each row names the real actor and is never edited afterwards.
 
 ---
 

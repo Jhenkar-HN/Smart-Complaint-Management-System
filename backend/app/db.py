@@ -6,6 +6,7 @@ import mysql.connector
 from mysql.connector import pooling
 from pymongo import MongoClient
 from motor.motor_asyncio import AsyncIOMotorClient
+from contextvars import ContextVar
 from typing import Optional
 import logging
 
@@ -44,10 +45,66 @@ def get_mysql_pool():
     return mysql_pool
 
 
+class _ManagedConnection:
+    """Pooled connection whose close() is safe to call more than once."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self._closed = False
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def rollback(self):
+        if not self._closed:
+            self._conn.rollback()
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            self._conn.close()
+
+
+# Connections handed out during the current HTTP request (see ConnectionReleaseMiddleware)
+_request_connections: ContextVar[Optional[list]] = ContextVar("request_connections", default=None)
+
+
 def get_mysql_connection():
-    """Get a connection from the pool"""
-    pool = get_mysql_pool()
-    return pool.get_connection()
+    """Get a connection from the pool. Inside a request it is always returned to the pool."""
+    conn = _ManagedConnection(get_mysql_pool().get_connection())
+    tracked = _request_connections.get()
+    if tracked is not None:
+        tracked.append(conn)
+    return conn
+
+
+class ConnectionReleaseMiddleware:
+    """
+    Return every connection a request opened to the pool, however the request ended.
+
+    Handlers that raise HTTPException (403, 404, ...) skip their own conn.close(). Without this
+    the pool of 10 runs out after 10 such responses and the whole API starts failing.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        connections: list = []
+        token = _request_connections.set(connections)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _request_connections.reset(token)
+            for conn in connections:
+                try:
+                    conn.close()  # the pool resets the session, which rolls back open transactions
+                except Exception as e:
+                    logger.warning(f"Error returning MySQL connection to pool: {e}")
 
 
 def get_mongodb_client():

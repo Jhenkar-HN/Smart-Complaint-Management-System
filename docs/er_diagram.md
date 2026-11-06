@@ -7,37 +7,39 @@
 ```mermaid
 erDiagram
     BUILDING ||--o{ FLOOR : contains
+    USERS |o--o{ BUILDING : "escalation_authority"
     FLOOR ||--o{ ROOM : contains
     ROOM ||--o{ ASSET : contains
-    ROOM }o--|| USERS : "has_incharge"
+    USERS |o--o{ ROOM : "incharge_of"
     
     ROLE ||--o{ USERS : has
     USERS ||--o{ COMPLAINT : reports
     USERS ||--o{ ASSIGNMENT : "assigned_to"
     USERS ||--o{ ASSIGNMENT : "assigned_by"
     USERS ||--o{ STATUS_HISTORY : changes
-    USERS ||--o{ FACULTY : "is_a"
+    USERS ||--o| FACULTY : "is_a"
     USERS ||--o{ DEVICE_TOKEN : owns
     USERS ||--o{ AUDIT_LOG : generates
     
-    FACULTY }o--|| ROOM : "seated_in"
+    ROOM |o--o{ FACULTY : "seats"
     
     ROOM ||--o{ COMPLAINT : "located_in"
-    ASSET ||--o{ COMPLAINT : "relates_to"
+    ASSET |o--o{ COMPLAINT : "relates_to"
     COMPLAINT_CATEGORY ||--o{ COMPLAINT : categorizes
     
     COMPLAINT ||--o{ ASSIGNMENT : "has"
     COMPLAINT ||--o{ STATUS_HISTORY : tracks
-    COMPLAINT ||--|| FEEDBACK : receives
+    COMPLAINT ||--o| FEEDBACK : receives
     COMPLAINT ||--o{ ESCALATION_LOG : escalates
     
-    ESCALATION_POLICY ||--o{ COMPLAINT : "governs"
+    USERS ||--o{ ESCALATION_LOG : "escalated_to"
     
     BUILDING {
         int building_id PK
         string name UK
         int total_floors
         boolean has_lift
+        int authority_id FK
         datetime created_at
     }
     
@@ -176,8 +178,8 @@ erDiagram
 
 #### BUILDING
 Campus buildings containing floors and rooms.
-- **Attributes**: building_id (PK), name (unique), total_floors, has_lift, created_at
-- **Relationships**: Contains multiple floors
+- **Attributes**: building_id (PK), name (unique), total_floors, has_lift, authority_id (FK to users, nullable), created_at
+- **Relationships**: Contains multiple floors; optionally names the authority who receives its escalations
 
 #### FLOOR
 Individual floors within buildings.
@@ -254,7 +256,7 @@ Reporter's feedback on resolved complaints.
 #### ESCALATION_POLICY
 Configurable time limits for complaint escalation by priority.
 - **Attributes**: priority (PK), max_hours
-- **Relationships**: Governs complaints of that priority
+- **Relationships**: Lookup table joined on `complaint.priority = escalation_policy.priority` (not a declared foreign key)
 
 #### ESCALATION_LOG
 History of complaint escalations to authority.
@@ -294,7 +296,8 @@ System-wide audit trail.
 
 - `||--o{` : One-to-many (mandatory to optional many)
 - `}o--||` : Many-to-one (optional many to mandatory one)
-- `||--||` : One-to-one (mandatory both sides)
+- `||--o|` : One-to-zero-or-one (a user may be faculty; a complaint may have feedback)
+- `|o--o{` : Optional one to many (a room may have an in-charge)
 
 ## Business Rules Enforced
 
@@ -304,7 +307,7 @@ System-wide audit trail.
 4. **Feedback Timing**: Feedback only allowed on resolved complaints
 5. **Escalation**: Automatic escalation based on priority and age via MySQL Event Scheduler (`evt_escalation_check` runs every 30 minutes, calling `run_escalation_check()`; condition: `TIMESTAMPDIFF(HOUR, created_at, NOW()) > ep.max_hours * (c.escalation_level + 1)`)
 6. **Asset Status Sync**: Asset marked faulty on complaint creation, restored when all complaints closed
-7. **Single Active Assignment**: is_active flag ensures only one active assignment per complaint
+7. **Single Active Assignment**: `assign_complaint` deactivates earlier rows, so one assignment per complaint has is_active = TRUE (enforced by the procedure, not by a constraint)
 
 ## Constraints Summary
 
@@ -333,7 +336,7 @@ All relationships enforced with foreign key constraints.
 
 ### ON DELETE Rules
 - CASCADE: floor → room, room → asset, complaint → assignment/history/feedback
-- SET NULL: room.incharge_id, faculty.staffroom_id, complaint.asset_id
+- SET NULL: room.incharge_id, faculty.staffroom_id, complaint.asset_id, building.authority_id
 - RESTRICT: role → users, room/asset → complaint (prevents deletion of referenced data)
 
 ---

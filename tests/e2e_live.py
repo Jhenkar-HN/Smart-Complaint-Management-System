@@ -30,6 +30,19 @@ ROLES_CREDS = {
 }
 
 
+# Filled in at startup so the suite keeps working after a reseed changes IDs
+USER_IDS = {}
+ROOM_IDS = {}
+
+
+def load_room_ids(client: httpx.Client, tokens: dict):
+    res = client.get("/admin/rooms", headers={"Authorization": f"Bearer {tokens['admin']}"})
+    assert res.status_code == 200, res.text
+    rooms = {room["name"]: room["room_id"] for room in res.json()}
+    ROOM_IDS["classroom"] = rooms["Classroom 101"]
+    ROOM_IDS["lab"] = rooms["DBMS Lab"]
+
+
 def get_tokens(client: httpx.Client):
     tokens = {}
     print(f"[*] Authenticating all roles at {BASE_URL}...")
@@ -37,6 +50,7 @@ def get_tokens(client: httpx.Client):
         res = client.post("/auth/login", json={"email": email, "password": pwd})
         assert res.status_code == 200, f"Login failed for {role} ({email}): {res.text}"
         tokens[role] = res.json()["access_token"]
+        USER_IDS[role] = res.json()["user"]["user_id"]
         print(f"    [OK] Logged in as {role.upper():<10} ({email})")
     return tokens
 
@@ -56,7 +70,7 @@ def test_rbac_and_forbidden_actions(client: httpx.Client, tokens: dict):
     assert res2.status_code == 403, f"Expected 403 for student analytics, got {res2.status_code}"
     print("    [OK] Student forbidden from GET /analytics/stats -> 403")
 
-    res3 = client.post("/complaints/1/assign", json={"staff_id": 45, "remarks": "hack"}, headers=s_headers)
+    res3 = client.post("/complaints/1/assign", json={"staff_id": USER_IDS["staff"], "remarks": "hack"}, headers=s_headers)
     assert res3.status_code == 403, f"Expected 403 for student assign complaint, got {res3.status_code}"
     print("    [OK] Student forbidden from POST /complaints/{id}/assign -> 403")
 
@@ -76,7 +90,7 @@ def test_rbac_and_forbidden_actions(client: httpx.Client, tokens: dict):
     assert res6.status_code == 403, f"Expected 403 for staff analytics, got {res6.status_code}"
     print("    [OK] Staff forbidden from GET /analytics/stats -> 403")
 
-    res7 = client.post("/complaints/1/assign", json={"staff_id": 46, "remarks": "staff assign"}, headers=st_headers)
+    res7 = client.post("/complaints/1/assign", json={"staff_id": USER_IDS["staff2"], "remarks": "staff assign"}, headers=st_headers)
     assert res7.status_code == 403, f"Expected 403 for staff assign complaint, got {res7.status_code}"
     print("    [OK] Staff forbidden from POST /complaints/{id}/assign -> 403")
 
@@ -97,7 +111,7 @@ def test_rbac_and_forbidden_actions(client: httpx.Client, tokens: dict):
     # Student Horizontal Isolation: Student 2 cannot access Student 1's private complaint
     s2_headers = {"Authorization": f"Bearer {tokens['student2']}"}
     res10 = client.post("/complaints", json={
-        "room_id": 162,
+        "room_id": ROOM_IDS["classroom"],
         "category": "electrical",
         "description": "Rahul isolated test complaint for horizontal check",
         "priority": "low"
@@ -108,6 +122,31 @@ def test_rbac_and_forbidden_actions(client: httpx.Client, tokens: dict):
     res11 = client.get(f"/complaints/{temp_cid}", headers=s2_headers)
     assert res11.status_code == 403, f"Expected 403 for student horizontal access, got {res11.status_code}"
     print("    [OK] Student horizontal isolation verified: student2 cannot view student1 complaint -> 403")
+
+    # Student cannot change status of a complaint (their own or anyone else's)
+    res12 = client.patch(f"/complaints/{temp_cid}/status", json={"status": "in_progress"}, headers=s2_headers)
+    assert res12.status_code == 403, f"Expected 403 for student status change, got {res12.status_code}"
+    print("    [OK] Student forbidden from PATCH /complaints/{id}/status -> 403")
+
+    # Student cannot add photos to another student's complaint
+    photo = {"file": ("a.jpg", b"\xFF\xD8\xFF\xE0\x00\x10JFIF" + b"\x00" * 50, "image/jpeg")}
+    res13 = client.post(f"/complaints/{temp_cid}/photos", files=photo, headers=s2_headers)
+    assert res13.status_code == 403, f"Expected 403 for foreign photo upload, got {res13.status_code}"
+    print("    [OK] Student forbidden from uploading to another student's complaint -> 403")
+
+    # Self-registration cannot create privileged accounts
+    res14 = client.post("/auth/register", json={
+        "name": "Attacker", "email": f"attacker{int(time.time())}@example.com",
+        "identifier": f"ATT{int(time.time())}", "password": "attackerpass", "role": "admin",
+    })
+    assert res14.status_code == 403, f"Expected 403 for admin self-registration, got {res14.status_code}"
+    print("    [OK] Self-registration as admin refused -> 403")
+
+    # Repeated denied requests must not exhaust the connection pool (size 10)
+    for _ in range(25):
+        assert client.get(f"/complaints/{temp_cid}", headers=s2_headers).status_code == 403
+    assert client.get("/health").json()["mysql"] is True
+    print("    [OK] 25 denied requests in a row: API and connection pool still healthy")
 
     print("[+] All RBAC 403 forbidden constraints verified successfully.")
 
@@ -126,7 +165,7 @@ def test_full_lifecycle(client: httpx.Client, tokens: dict):
     # Step 1: Student creates complaint (registered)
     print("\n[*] Step 1: Student creates new complaint...")
     create_payload = {
-        "room_id": 162,  # Classroom 101
+        "room_id": ROOM_IDS["classroom"],
         "category": "electrical",
         "description": "Ceiling fan speed regulator sparking violently during morning class",
         "priority": "high"
@@ -140,11 +179,11 @@ def test_full_lifecycle(client: httpx.Client, tokens: dict):
 
     # Step 2: Authority assigns to Staff 1 (registered -> assigned)
     print("\n[*] Step 2: Authority assigns complaint to Staff 1 (Ramesh)...")
-    res = client.post(f"/complaints/{cid}/assign", json={"staff_id": 45, "remarks": "Please attend immediately"}, headers=authority_headers)
+    res = client.post(f"/complaints/{cid}/assign", json={"staff_id": USER_IDS["staff"], "remarks": "Please attend immediately"}, headers=authority_headers)
     assert res.status_code == 200, f"Assignment failed: {res.text}"
     detail = client.get(f"/complaints/{cid}", headers=student_headers).json()
     assert detail["complaint"]["status"] == "assigned"
-    print(f"    [OK] Complaint #{cid} assigned to staff_id=45, status='{detail['complaint']['status']}'")
+    print(f"    [OK] Complaint #{cid} assigned to staff_id={USER_IDS['staff']}, status='{detail['complaint']['status']}'")
 
     # Step 3: Staff 1 starts work (assigned -> in_progress)
     print("\n[*] Step 3: Staff 1 moves complaint to in_progress...")
@@ -160,6 +199,13 @@ def test_full_lifecycle(client: httpx.Client, tokens: dict):
     photo_res = client.post(f"/complaints/{cid}/completion-photo", files={"photo": dummy_photo}, headers=staff1_headers)
     assert photo_res.status_code == 200, f"Photo upload failed: {photo_res.text}"
     print(f"    [OK] Completion photo uploaded successfully")
+
+    # The photo is protected: no token -> refused, reporter -> served
+    photo_detail = client.get(f"/complaints/{cid}", headers=student_headers).json()
+    photo_url = "/" + photo_detail["photos"][0]["file_path"]
+    assert client.get(photo_url).status_code in (401, 403)
+    assert client.get(photo_url, headers=student_headers).status_code == 200
+    print(f"    [OK] Photo refused without a token, served to the reporter")
 
     res = client.patch(f"/complaints/{cid}/status", json={"status": "resolved", "remarks": "Replaced faulty switch capacitor"}, headers=staff1_headers)
     assert res.status_code == 200, f"Resolve failed: {res.text}"
@@ -182,11 +228,11 @@ def test_full_lifecycle(client: httpx.Client, tokens: dict):
 
     # Step 6: Admin reassigns to Staff 2 (reopened -> assigned)
     print("\n[*] Step 6: Admin reassigns reopened complaint to Staff 2 (Suresh)...")
-    res = client.post(f"/complaints/{cid}/assign", json={"staff_id": 46, "remarks": "Second inspection required, senior electrician assigned"}, headers=admin_headers)
+    res = client.post(f"/complaints/{cid}/assign", json={"staff_id": USER_IDS["staff2"], "remarks": "Second inspection required, senior electrician assigned"}, headers=admin_headers)
     assert res.status_code == 200, f"Reassignment failed: {res.text}"
     detail = client.get(f"/complaints/{cid}", headers=student_headers).json()
     assert detail["complaint"]["status"] == "assigned"
-    print(f"    [OK] Complaint #{cid} reassigned to staff_id=46, status='{detail['complaint']['status']}'")
+    print(f"    [OK] Complaint #{cid} reassigned to staff_id={USER_IDS['staff2']}, status='{detail['complaint']['status']}'")
 
     # Step 7: Staff 2 starts work (assigned -> in_progress)
     print("\n[*] Step 7: Staff 2 moves complaint to in_progress...")
@@ -221,7 +267,10 @@ def test_full_lifecycle(client: httpx.Client, tokens: dict):
     # Step 10: Verify status history audit trail
     print("\n[*] Step 10: Verifying status history audit trail...")
     assert len(detail["status_history"]) >= 7, f"Expected at least 7 history events, got {len(detail['status_history'])}"
-    print(f"    [OK] Status history recorded {len(detail['status_history'])} transitions in MySQL:")
+    history = detail["status_history"]
+    assert history[1]["changed_by"] == USER_IDS["authority"], "Assignment must be attributed to the authority"
+    assert history[2]["changed_by"] == USER_IDS["staff"], "Work start must be attributed to the staff member"
+    print(f"    [OK] Status history recorded {len(detail['status_history'])} transitions in MySQL, with the real actor:")
     for h in detail["status_history"]:
         print(f"        {h.get('old_status') or 'None':<12} -> {h['new_status']:<12} (by user {h['changed_by']}): {h.get('remarks')}")
 
@@ -239,7 +288,7 @@ def test_escalation_and_notifications(client: httpx.Client, tokens: dict):
     # 1. Create complaint to escalate
     print("\n[*] Creating high-priority complaint for escalation test...")
     res = client.post("/complaints", json={
-        "room_id": 141,
+        "room_id": ROOM_IDS["lab"],
         "category": "electrical",
         "description": "High priority power outage in DBMS lab for live escalation check",
         "priority": "high"
@@ -323,6 +372,7 @@ def main():
         assert health["mongodb"] is True, "MongoDB must be up"
 
         tokens = get_tokens(client)
+        load_room_ids(client, tokens)
         test_rbac_and_forbidden_actions(client, tokens)
         test_full_lifecycle(client, tokens)
         test_escalation_and_notifications(client, tokens)

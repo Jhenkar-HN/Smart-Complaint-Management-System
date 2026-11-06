@@ -1,5 +1,9 @@
 -- Smart Campus Resource & Complaint Management System
 -- Stored Procedures
+--
+-- All procedures use SQL SECURITY DEFINER: they run with the rights of their definer (root),
+-- so app_user can change complaint, assignment and feedback rows ONLY through these procedures
+-- even though it has no UPDATE privilege on those tables (see security.sql).
 
 USE campus_complaint_db;
 
@@ -13,6 +17,7 @@ CREATE PROCEDURE assign_complaint(
     IN p_admin_id INT,
     IN p_remarks TEXT
 )
+SQL SECURITY DEFINER
 BEGIN
     DECLARE v_staff_role VARCHAR(50);
     DECLARE v_staff_status ENUM('active', 'inactive');
@@ -21,6 +26,7 @@ BEGIN
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
+        SET @actor_user_id = NULL, @status_remarks = NULL;
         ROLLBACK;
         RESIGNAL;
     END;
@@ -48,10 +54,11 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
     END IF;
 
-    -- Check complaint exists and status
+    -- Check complaint exists and status (row lock serialises concurrent assignments)
     SELECT status INTO v_complaint_status
     FROM complaint
-    WHERE complaint_id = p_complaint_id;
+    WHERE complaint_id = p_complaint_id
+    FOR UPDATE;
 
     IF v_complaint_status IS NULL THEN
         SET error_msg = 'Complaint does not exist';
@@ -73,10 +80,21 @@ BEGIN
     INSERT INTO assignment (complaint_id, staff_id, assigned_by, remarks, is_active)
     VALUES (p_complaint_id, p_staff_id, p_admin_id, p_remarks, TRUE);
 
-    -- Update complaint status to assigned
-    UPDATE complaint
-    SET status = 'assigned'
-    WHERE complaint_id = p_complaint_id;
+    -- Update complaint status to assigned (the trigger logs who did it)
+    SET @actor_user_id = p_admin_id, @status_remarks = COALESCE(p_remarks, 'Assigned to staff');
+
+    IF v_complaint_status = 'assigned' THEN
+        -- Reassignment without a status change: the trigger will not fire, so log it here
+        INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, remarks)
+        VALUES (p_complaint_id, 'assigned', 'assigned', p_admin_id,
+                COALESCE(p_remarks, 'Reassigned to different staff'));
+    ELSE
+        UPDATE complaint
+        SET status = 'assigned'
+        WHERE complaint_id = p_complaint_id;
+    END IF;
+
+    SET @actor_user_id = NULL, @status_remarks = NULL;
 
     -- Insert audit log
     INSERT INTO audit_log (user_id, action, entity, entity_id)
@@ -93,25 +111,43 @@ CREATE PROCEDURE update_complaint_status(
     IN p_user_id INT,
     IN p_remarks TEXT
 )
+SQL SECURITY DEFINER
 BEGIN
+    DECLARE v_current_status VARCHAR(20);
+    DECLARE error_msg VARCHAR(255);
+
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
+        SET @actor_user_id = NULL, @status_remarks = NULL;
         ROLLBACK;
         RESIGNAL;
     END;
 
     START TRANSACTION;
 
-    -- Update complaint (trigger validates transition)
+    SELECT status INTO v_current_status
+    FROM complaint
+    WHERE complaint_id = p_complaint_id
+    FOR UPDATE;
+
+    IF v_current_status IS NULL THEN
+        SET error_msg = 'Complaint does not exist';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
+    END IF;
+
+    IF v_current_status = p_new_status THEN
+        SET error_msg = CONCAT('Complaint is already ', p_new_status);
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
+    END IF;
+
+    -- The trigger validates the transition and writes status_history using these variables
+    SET @actor_user_id = p_user_id, @status_remarks = p_remarks;
+
     UPDATE complaint
     SET status = p_new_status
     WHERE complaint_id = p_complaint_id;
 
-    -- Update status_history with remarks
-    UPDATE status_history
-    SET remarks = p_remarks, changed_by = p_user_id
-    WHERE complaint_id = p_complaint_id
-    ORDER BY history_id DESC LIMIT 1;
+    SET @actor_user_id = NULL, @status_remarks = NULL;
 
     -- Insert audit log
     INSERT INTO audit_log (user_id, action, entity, entity_id)
@@ -129,12 +165,14 @@ CREATE PROCEDURE close_complaint(
     IN p_comment TEXT,
     IN p_accept BOOLEAN
 )
+SQL SECURITY DEFINER
 BEGIN
     DECLARE v_new_status VARCHAR(20);
     DECLARE error_msg VARCHAR(255);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
+        SET @actor_user_id = NULL, @status_remarks = NULL;
         ROLLBACK;
         RESIGNAL;
     END;
@@ -162,10 +200,15 @@ BEGIN
         SET v_new_status = 'reopened';
     END IF;
 
-    -- Update complaint status
+    -- Update complaint status (trigger validates and logs the transition)
+    SET @actor_user_id = p_user_id,
+        @status_remarks = COALESCE(p_comment, IF(p_accept, 'Feedback accepted', 'Feedback rejected'));
+
     UPDATE complaint
     SET status = v_new_status
     WHERE complaint_id = p_complaint_id;
+
+    SET @actor_user_id = NULL, @status_remarks = NULL;
 
     -- Insert audit log
     INSERT INTO audit_log (user_id, action, entity, entity_id)
@@ -177,6 +220,7 @@ END$$
 -- Procedure 4: Run escalation check (called by event and on-demand)
 DROP PROCEDURE IF EXISTS run_escalation_check$$
 CREATE PROCEDURE run_escalation_check()
+SQL SECURITY DEFINER
 BEGIN
     DECLARE done INT DEFAULT FALSE;
     DECLARE v_complaint_id INT;
@@ -184,17 +228,25 @@ BEGIN
     DECLARE v_max_hours INT;
     DECLARE v_hours_elapsed DECIMAL(10, 2);
     DECLARE v_escalation_level TINYINT;
-    DECLARE v_authority_id INT;
+    DECLARE v_building_authority INT;
+    DECLARE v_default_authority INT;
+    DECLARE v_target INT;
 
+    -- Escalation target: the building's own authority if it has an active one
     DECLARE cur CURSOR FOR
         SELECT
             c.complaint_id,
             c.priority,
             c.escalation_level,
             ep.max_hours,
-            TIMESTAMPDIFF(HOUR, c.created_at, NOW()) AS hours_elapsed
+            TIMESTAMPDIFF(HOUR, c.created_at, NOW()) AS hours_elapsed,
+            ba.user_id AS building_authority
         FROM complaint c
         JOIN escalation_policy ep ON c.priority = ep.priority
+        JOIN room r ON c.room_id = r.room_id
+        JOIN floor f ON r.floor_id = f.floor_id
+        JOIN building b ON f.building_id = b.building_id
+        LEFT JOIN users ba ON b.authority_id = ba.user_id AND ba.status = 'active'
         WHERE c.status NOT IN ('resolved', 'closed')
           AND TIMESTAMPDIFF(HOUR, c.created_at, NOW()) > (ep.max_hours * (c.escalation_level + 1))
           AND NOT EXISTS (
@@ -205,60 +257,106 @@ BEGIN
 
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
 
-    -- Get authority user (HOD/coordinator)
-    SELECT user_id INTO v_authority_id
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    -- Fallback target when a building has no authority: any active authority, then any admin
+    SELECT u.user_id INTO v_default_authority
     FROM users u
     JOIN role r ON u.role_id = r.role_id
     WHERE r.role_name = 'authority'
       AND u.status = 'active'
+    ORDER BY u.user_id
     LIMIT 1;
 
-    IF v_authority_id IS NULL THEN
-        -- Fallback to admin if no authority found
-        SELECT user_id INTO v_authority_id
+    IF v_default_authority IS NULL THEN
+        SELECT u.user_id INTO v_default_authority
         FROM users u
         JOIN role r ON u.role_id = r.role_id
         WHERE r.role_name = 'admin'
           AND u.status = 'active'
+        ORDER BY u.user_id
         LIMIT 1;
     END IF;
+
+    -- The SELECT INTOs above fire the NOT FOUND handler when they match no row, so reset the flag
+    -- before the cursor loop (otherwise the loop would exit on its first iteration).
+    SET done = FALSE;
+
+    START TRANSACTION;
 
     OPEN cur;
 
     read_loop: LOOP
-        FETCH cur INTO v_complaint_id, v_priority, v_escalation_level, v_max_hours, v_hours_elapsed;
+        FETCH cur INTO v_complaint_id, v_priority, v_escalation_level, v_max_hours, v_hours_elapsed, v_building_authority;
         IF done THEN
             LEAVE read_loop;
         END IF;
 
-        -- Increment escalation level
-        UPDATE complaint
-        SET escalation_level = escalation_level + 1
-        WHERE complaint_id = v_complaint_id;
+        SET v_target = COALESCE(v_building_authority, v_default_authority);
 
-        -- Log escalation
-        INSERT INTO escalation_log (complaint_id, level, escalated_to)
-        VALUES (v_complaint_id, v_escalation_level + 1, v_authority_id);
+        -- escalation_log.escalated_to is NOT NULL: with no authority or admin at all, skip the row
+        IF v_target IS NOT NULL THEN
+            -- Increment escalation level
+            UPDATE complaint
+            SET escalation_level = escalation_level + 1
+            WHERE complaint_id = v_complaint_id;
 
-        -- Insert status history
-        INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, remarks)
-        SELECT
-            v_complaint_id,
-            status,
-            status,
-            v_authority_id,
-            CONCAT('Escalated to level ', v_escalation_level + 1, ' - overdue by ',
-                   ROUND(v_hours_elapsed - v_max_hours, 1), ' hours')
-        FROM complaint
-        WHERE complaint_id = v_complaint_id;
+            -- Log escalation
+            INSERT INTO escalation_log (complaint_id, level, escalated_to)
+            VALUES (v_complaint_id, v_escalation_level + 1, v_target);
 
-        -- Insert audit log
-        INSERT INTO audit_log (user_id, action, entity, entity_id)
-        VALUES (v_authority_id, CONCAT('ESCALATE_LEVEL_', v_escalation_level + 1), 'complaint', v_complaint_id);
+            -- Insert status history
+            INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, remarks)
+            SELECT
+                v_complaint_id,
+                status,
+                status,
+                v_target,
+                CONCAT('Escalated to level ', v_escalation_level + 1, ' - overdue by ',
+                       ROUND(v_hours_elapsed - v_max_hours * (v_escalation_level + 1), 1), ' hours')
+            FROM complaint
+            WHERE complaint_id = v_complaint_id;
 
+            -- Insert audit log
+            INSERT INTO audit_log (user_id, action, entity, entity_id)
+            VALUES (v_target, CONCAT('ESCALATE_LEVEL_', v_escalation_level + 1), 'complaint', v_complaint_id);
+        END IF;
     END LOOP;
 
     CLOSE cur;
+
+    COMMIT;
+END$$
+
+-- Procedure 5: Change complaint priority (authority/admin), audited
+DROP PROCEDURE IF EXISTS update_complaint_priority$$
+CREATE PROCEDURE update_complaint_priority(
+    IN p_complaint_id INT,
+    IN p_priority VARCHAR(10),
+    IN p_user_id INT
+)
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    UPDATE complaint
+    SET priority = p_priority
+    WHERE complaint_id = p_complaint_id;
+
+    INSERT INTO audit_log (user_id, action, entity, entity_id)
+    VALUES (p_user_id, CONCAT('UPDATE_PRIORITY_', UPPER(p_priority)), 'complaint', p_complaint_id);
+
+    COMMIT;
 END$$
 
 DELIMITER ;

@@ -197,14 +197,11 @@ All tables now have:
 Let's examine each table:
 
 #### COMPLAINT
-- complaint_id → room_id → floor_id → building_id
+- complaint_id → room_id, and room_id → floor_id → building_id
 
-This appears to be a transitive dependency, but we keep room_id in COMPLAINT because:
-1. A complaint is **directly** about a specific room
-2. Removing it would require joins for every complaint query
-3. The relationship is a legitimate direct association, not derived
+COMPLAINT stores only room_id. It does not store floor_id or building_id, because those would depend on room_id, which is not a key of COMPLAINT, and that would be a transitive dependency. They are reached with joins instead (`complaint_detail_v` does this).
 
-**Verdict**: No violation. The complaint-to-room relationship is direct and necessary.
+**Verdict**: No violation.
 
 #### USERS
 - user_id → role_id → role_name
@@ -272,7 +269,7 @@ Direct relationships, no transitive dependencies.
 
 ### Core Tables
 
-1. **building** (building_id, name, total_floors, has_lift, created_at)
+1. **building** (building_id, name, total_floors, has_lift, authority_id, created_at)
 2. **floor** (floor_id, building_id, floor_no, created_at)
 3. **room** (room_id, floor_id, room_no, name, type, capacity, incharge_id, created_at)
 4. **asset** (asset_id, room_id, name, category, installation_date, working_status, created_at)
@@ -300,10 +297,10 @@ Direct relationships, no transitive dependencies.
 
 ### MongoDB Collections (Non-relational, but normalized concepts)
 
-17. **activity_logs** (user_id, action, endpoint, ip, timestamp)
-18. **attachment_metadata** (complaint_id, kind, filename, original_name, size, mime, storage_path, uploaded_by, timestamp)
-19. **notification_log** (user_id, complaint_id, title, body, channel, status, timestamp)
-20. **nlp_results** (complaint_id, predicted_category, confidence, suggested_priority, detected_room, detected_asset, model_version, overridden_by_user)
+17. **activity_logs** (user_id, action, entity, entity_id, details, ts)
+18. **attachment_metadata** (complaint_id, kind, filename, original_name, size, mime, storage_path, uploaded_by, ts)
+19. **notification_log** (user_id, complaint_id, title, message, type, read, ts, plus delivery fields)
+20. **nlp_results** (user_id, complaint_id, text, predicted_category, confidence, suggested_priority, detected_room, detected_asset, ts)
 
 ---
 
@@ -347,28 +344,27 @@ Direct relationships, no transitive dependencies.
 ✅ **2NF**: No partial dependencies (all PKs are single attributes)  
 ✅ **3NF**: No transitive dependencies (all non-key attributes depend only on the PK)  
 
-### Additional Normal Forms (Beyond Project Scope)
+### Beyond 3NF
 
-Our schema also satisfies:
-
-**Boyce-Codd Normal Form (BCNF)**: All determinants are candidate keys ✓  
-**4NF**: No multi-valued dependencies ✓  
-**5NF**: No join dependencies ✓  
+The project targets 3NF. The tables also look to be in BCNF, because the only non-primary determinants are declared candidate keys (`users.email`, `users.identifier`, `(building_id, floor_no)`, `(floor_id, room_no)`, `feedback.complaint_id`). We have not formally proved 4NF or 5NF and do not claim them.
 
 ---
 
 ## Trade-offs and Practical Considerations
 
-### Denormalization for Performance (None in this project)
-We maintain strict 3NF without denormalization because:
-1. Query performance is sufficient with proper indexing
-2. Views provide pre-joined data for common queries
-3. Data integrity is prioritized for an academic project
+### Deliberately Stored Derived Values
+These do not break 3NF (each still depends only on its own primary key), but they could be computed from other tables and are kept for practical reasons:
+- `complaint.status` is the latest `status_history.new_status`. Kept so the current state is a fast indexed lookup, and triggers maintain the history alongside it.
+- `complaint.escalation_level` is the highest `escalation_log.level`. Kept because the escalation formula reads it for every open complaint.
+- `building.total_floors` could be counted from `floor`. It is seed data describing the building and is not kept in sync automatically.
+
+Analytics are not stored at all: views compute them on demand.
 
 ### View Layer for Complex Queries
 - `complaint_detail_v`: Joins complaint with all related entities for API
-- `open_complaints_by_building`: Pre-aggregated statistics
-- `staff_workload`: Pre-computed staff metrics
+- `open_complaints_by_building`: Aggregated statistics, computed on demand
+- `staff_workload`: Staff metrics computed on demand
+- `complaints_per_room`: Complaint counts per room
 
 These views provide query convenience without compromising normalization.
 

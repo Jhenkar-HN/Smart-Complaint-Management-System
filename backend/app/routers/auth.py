@@ -2,9 +2,14 @@
 Authentication router: login, register, token management
 """
 
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Request
+from collections import defaultdict, deque
 from datetime import timedelta
 import logging
+import threading
+import time
+
+import mysql.connector
 
 from app.schemas import UserRegister, UserLogin, TokenResponse, DeviceTokenCreate, MessageResponse
 from app.security import hash_password, verify_password, create_access_token
@@ -17,10 +22,46 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+# Staff, authority and admin accounts are created by an admin (POST /admin/users)
+SELF_REGISTER_ROLES = {"student", "faculty"}
+
+# Failed login attempts per client + email in the last minute (in-memory, single API process)
+_LOGIN_WINDOW_SECONDS = 60
+_failed_logins: dict = defaultdict(deque)
+_failed_logins_lock = threading.Lock()
+
+
+def _recent_failures(key: str) -> int:
+    with _failed_logins_lock:
+        attempts = _failed_logins[key]
+        cutoff = time.monotonic() - _LOGIN_WINDOW_SECONDS
+        while attempts and attempts[0] < cutoff:
+            attempts.popleft()
+        count = len(attempts)
+        if not attempts:
+            del _failed_logins[key]
+        return count
+
+
+def _record_failure(key: str) -> None:
+    with _failed_logins_lock:
+        _failed_logins[key].append(time.monotonic())
+
+
+def _clear_failures(key: str) -> None:
+    with _failed_logins_lock:
+        _failed_logins.pop(key, None)
+
 
 @router.post("/register", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
 def register(user_data: UserRegister):
-    """Register a new user"""
+    """Self-register a student or faculty account"""
+    if user_data.role.value not in SELF_REGISTER_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Self-registration is limited to student and faculty accounts"
+        )
+
     try:
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
@@ -69,6 +110,12 @@ def register(user_data: UserRegister):
 
     except HTTPException:
         raise
+    except mysql.connector.IntegrityError:
+        # Two registrations raced past the check above; the UNIQUE constraint caught the second
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email or identifier already registered"
+        )
     except Exception as e:
         logger.error(f"Registration error: {e}")
         raise HTTPException(
@@ -78,8 +125,17 @@ def register(user_data: UserRegister):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(credentials: UserLogin):
+def login(credentials: UserLogin, request: Request):
     """Login and receive JWT token"""
+    client_ip = request.client.host if request.client else "unknown"
+    limit_key = f"{client_ip}|{credentials.email.lower()}"
+    if _recent_failures(limit_key) >= settings.LOGIN_RATE_LIMIT_PER_MINUTE:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Try again in a minute.",
+            headers={"Retry-After": str(_LOGIN_WINDOW_SECONDS)}
+        )
+
     try:
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
@@ -97,18 +153,14 @@ def login(credentials: UserLogin):
         cursor.close()
         conn.close()
 
-        if not user:
+        if not user or not verify_password(credentials.password, user["password_hash"]):
+            _record_failure(limit_key)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect email or password"
             )
 
-        # Verify password
-        if not verify_password(credentials.password, user["password_hash"]):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Incorrect email or password"
-            )
+        _clear_failures(limit_key)
 
         # Check if user is active
         if user["status"] != "active":

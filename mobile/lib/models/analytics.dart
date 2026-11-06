@@ -59,6 +59,29 @@ class BuildingStat {
   }
 }
 
+class RoomStat {
+  final String roomName;
+  final String buildingName;
+  final int totalComplaints;
+  final int openComplaints;
+
+  RoomStat({
+    required this.roomName,
+    required this.buildingName,
+    required this.totalComplaints,
+    required this.openComplaints,
+  });
+
+  factory RoomStat.fromJson(Map<String, dynamic> json) {
+    return RoomStat(
+      roomName: json['room_name'] as String? ?? '',
+      buildingName: json['building_name'] as String? ?? '',
+      totalComplaints: json['total_complaints'] as int? ?? 0,
+      openComplaints: json['open_complaints'] as int? ?? 0,
+    );
+  }
+}
+
 class StaffWorkload {
   final int userId;
   final String staffName;

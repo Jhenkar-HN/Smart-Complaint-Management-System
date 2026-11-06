@@ -13,7 +13,7 @@
 │  ┌─────────────────────────────────────────────────────────┐   │
 │  │              Flutter Mobile Application                  │   │
 │  │  • Android (iOS-ready)                                   │   │
-│  │  • Provider/Riverpod State Management                    │   │
+│  │  • Provider State Management                             │   │
 │  │  • Role-based UI (Student/Faculty/Staff/Authority/Admin) │   │
 │  │  • Image Picker, Charts (fl_chart), FCM                  │   │
 │  └─────────────────────────────────────────────────────────┘   │
@@ -28,7 +28,7 @@
 │  │  • JWT Authentication (Bearer tokens)                    │   │
 │  │  • Role-Based Access Control (RBAC)                      │   │
 │  │  • Pydantic Validation                                   │   │
-│  │  • CORS, Rate Limiting                                   │   │
+│  │  • CORS, Failed-Login Rate Limiting                      │   │
 │  │  • OpenAPI/Swagger Docs (/docs)                          │   │
 │  └─────────────────────────────────────────────────────────┘   │
 │                              ↓                                   │
@@ -56,10 +56,10 @@
 │  │                              │  │                         │ │
 │  │  • 3NF Schema (16 tables)    │  │  • activity_logs        │ │
 │  │  • Triggers (6)              │  │  • attachment_metadata  │ │
-│  │  • Procedures (4)            │  │  • notification_log     │ │
+│  │  • Procedures (5)            │  │  • notification_log     │ │
 │  │  • Events (escalation, 30m)  │  │  • nlp_results          │ │
-│  │  • Views (7)                 │  │                         │ │
-│  │  • Indexes (15+)             │  │  Flexible schema for    │ │
+│  │  • Views (8)                 │  │                         │ │
+│  │  • Indexes (27)              │  │  Flexible schema for    │ │
 │  │  • Transactions (ACID)       │  │  unstructured data      │ │
 │  │  • Referential Integrity     │  │                         │ │
 │  └──────────────────────────────┘  └─────────────────────────┘ │
@@ -83,19 +83,16 @@
 ### 1. Presentation Layer: Flutter Mobile App
 
 **Technology Stack:**
-- Flutter SDK 3.0+
-- Dart language
-- Provider/Riverpod for state management
-- dio/http for API calls
+- Flutter (tested with 3.47.9 / Dart 3.13.7)
+- Provider for state management
+- `http` package for API calls
 - flutter_secure_storage for token storage
 - image_picker for camera/gallery
 - fl_chart for analytics visualizations
 - firebase_messaging for push notifications (optional)
 
-**Architecture Pattern:**
-- Repository pattern for data access
-- Provider for dependency injection
-- Separate UI, business logic, and data layers
+**Code Structure:**
+- `screens/` for UI, `providers/` for state, `services/api_service.dart` for all HTTP calls, `models/` for JSON parsing
 
 **Key Screens by Role:**
 
@@ -124,10 +121,9 @@
 
 **Key Features:**
 - **OpenAPI Documentation**: Auto-generated at `/docs` (Swagger UI) and `/redoc`
-- **Dependency Injection**: Auth, DB connections, role checking
-- **Middleware**: CORS, logging, exception handling
+- **Dependency Injection**: Authentication and role checking
+- **Middleware**: CORS, `ConnectionReleaseMiddleware` (returns every MySQL connection to the pool when a request ends)
 - **Validation**: Pydantic models for request/response
-- **Security Headers**: HTTPS-ready, security best practices
 
 **Authentication Flow:**
 1. Client sends credentials to `/auth/login`
@@ -140,7 +136,7 @@
 **Endpoints:**
 
 *Authentication (`/auth`):*
-- `POST /auth/register` - User registration
+- `POST /auth/register` - Self-registration (student and faculty only)
 - `POST /auth/login` - Login and get JWT token
 - `GET /auth/me` - Get current user info
 - `POST /auth/device-token` - Register FCM token
@@ -157,14 +153,18 @@
 - `GET /complaints/{id}` - Detailed view with history & photos
 - `POST /complaints/{id}/assign` - Assign to staff (admin/authority)
 - `PATCH /complaints/{id}/priority` - Update priority (admin/authority)
-- `PATCH /complaints/{id}/status` - Update status (assigned staff/authority)
+- `PATCH /complaints/{id}/status` - Move to in_progress or resolved (assigned staff/authority/admin)
 - `POST /complaints/{id}/feedback` - Submit feedback (reporter)
-- `POST /complaints/{id}/completion-photo` - Upload photo (staff)
-- `GET /complaints/{id}/photos` - List complaint photos
+- `POST /complaints/{id}/photos` - Upload report or completion photo (anyone who can see the complaint; completion photos only by assigned staff/authority/admin)
+- `POST /complaints/{id}/completion-photo` - Upload completion photo (assigned staff/authority/admin)
+
+*Files:*
+- `GET /uploads/{filename}` - Download a photo (requires a token and access to its complaint)
 
 *Analytics (`/analytics`):*
 - `GET /analytics/stats` - Overall statistics
 - `GET /analytics/buildings` - Per-building metrics
+- `GET /analytics/rooms` - Complaints per room
 - `GET /analytics/staff-workload` - Staff performance
 - `GET /analytics/recurring-faults` - Assets with 3+ complaints
 - `GET /analytics/escalations` - Escalated complaints
@@ -181,12 +181,13 @@
 
 *Admin Management (`/admin`):*
 - `GET /admin/users` - List registered users with role/status filters
+- `POST /admin/users` - Create an account with any role
 - `PATCH /admin/users/{id}/status` - Activate or deactivate user
 - `GET /admin/rooms` - List rooms with building/incharge details
 - `POST /admin/rooms` - Create new campus room
+- `GET /admin/assets` - List assets with filters
 - `POST /admin/assets` - Create new campus asset
 - `PATCH /admin/assets/{id}/status` - Update asset working status
-- `GET /admin/stats` - System overview metrics
 
 *System Endpoints:*
 - `GET /` - Root service metadata
@@ -210,9 +211,9 @@
 - **Delivery**: To reporter, assigned staff, authority (on escalation)
 
 **Activity Logger:**
-- Logs all API requests to MongoDB
-- Fields: user_id, action, endpoint, IP, timestamp
-- Non-blocking (failures don't break requests)
+- Logs key actions to MongoDB (login, register, create complaint, assign, status change, feedback, photo upload, admin changes). It does not log every request.
+- Fields: user_id, action, entity, entity_id, details, ts
+- Failures are caught and logged, so they never break the request
 
 **NLP Module:**
 - **Training**: scikit-learn pipeline with TF-IDF + LogisticRegression
@@ -242,16 +243,17 @@
 5. `trg_complaint_mark_asset_faulty` - Set asset status on complaint
 6. `trg_complaint_restore_asset` - Restore asset when complaint closed
 
-**Stored Procedures (4):**
+**Stored Procedures (5, all SQL SECURITY DEFINER):**
 1. `assign_complaint(complaint_id, staff_id, admin_id, remarks)` - Transactional assignment
 2. `update_complaint_status(complaint_id, new_status, user_id, remarks)` - Status update
 3. `close_complaint(complaint_id, user_id, rating, comment, accept)` - Feedback + close/reopen
 4. `run_escalation_check()` - Find and escalate overdue complaints
+5. `update_complaint_priority(complaint_id, priority, user_id)` - Audited priority change
 
 **Event:**
 - `evt_escalation_check` - Runs every 30 minutes, calls `run_escalation_check()`
 
-**Views (7):**
+**Views (8):**
 1. `open_complaints_by_building` - Open count per building
 2. `staff_workload` - Active/resolved/closed per staff
 3. `recurring_faults_per_asset` - Assets with 3+ complaints
@@ -259,9 +261,10 @@
 5. `avg_resolution_time_by_category` - Category performance
 6. `escalated_complaints` - All escalated complaints
 7. `complaint_detail_v` - Complete complaint info (used by API)
+8. `complaints_per_room` - Total and open complaints per room
 
-**Indexes (15+):**
-- Foreign keys: complaint(room_id, asset_id, reporter_id, category_id)
+**Indexes (27 named indexes in `sql/indexes.sql`):**
+- Foreign keys: complaint(room_id, asset_id, reporter_id)
 - Status queries: complaint(status, priority, created_at)
 - Assignment queries: assignment(staff_id, complaint_id, is_active)
 - History queries: status_history(complaint_id, changed_at)
@@ -274,27 +277,27 @@
 
 **Security:**
 - Separate accounts: app_user (minimal grants), migration_admin (full), readonly_user
-- No SUPER privilege for application user
-- GRANTs only on needed tables and procedures
+- app_user has NO UPDATE on complaint, assignment or feedback: those change only through DEFINER procedures
+- app_user has column-level UPDATE only: users(status), asset(working_status), device_token(platform, updated_at)
 
 #### MongoDB 6.0 (NoSQL - Logs & Metadata)
 
 **Collections:**
 
-1. **activity_logs**: API request audit trail
-   - Fields: user_id, action, endpoint, ip, timestamp
-   - Indexes: user_id, timestamp, (user_id, timestamp)
+1. **activity_logs**: Audit trail of key user actions
+   - Fields: user_id, action, entity, entity_id, details, ts
+   - Indexes: user_id, ts, (user_id, ts)
 
 2. **attachment_metadata**: Photo metadata
-   - Fields: complaint_id, kind (report/completion), filename, original_name, size, mime, storage_path, uploaded_by, timestamp
+   - Fields: complaint_id, kind (report/completion), filename, original_name, size, mime, storage_path, uploaded_by, ts
    - Indexes: complaint_id, uploaded_by, (complaint_id, kind)
 
 3. **notification_log**: Notification history
-   - Fields: user_id, complaint_id, title, body, channel, status, timestamp
-   - Indexes: user_id, complaint_id, timestamp, (user_id, timestamp)
+   - Fields: user_id, complaint_id, title, message, type, read, ts
+   - Indexes: user_id, complaint_id, ts, (user_id, ts)
 
 4. **nlp_results**: AI predictions
-   - Fields: complaint_id, predicted_category, confidence, suggested_priority, detected_room, detected_asset, model_version, overridden_by_user
+   - Fields: user_id, complaint_id (null: suggestions run before the complaint exists), text, predicted_category, confidence, suggested_priority, detected_room, detected_asset, ts
    - Index: complaint_id
 
 **Rationale for MongoDB:**
@@ -307,10 +310,10 @@
 ### 5. File Storage
 
 **Current Implementation:**
-- Local filesystem: `uploads/` directory
+- Local filesystem: `backend/uploads/` directory
 - Filenames: UUID4 hex + extension (e.g., `a3f8e2d1...c9b0.jpg`)
-- Metadata in MongoDB (original filename, size, mime)
-- Security: Type validation, size limit, path traversal prevention
+- Metadata in MongoDB (original filename, size, mime), with a local JSON index as fallback
+- Security: Type and magic-byte validation, size limit, random names, and photos served only through an authorized route (`GET /uploads/{filename}`)
 
 **Production Recommendations:**
 - Cloud storage: AWS S3, Google Cloud Storage, Azure Blob
@@ -332,37 +335,33 @@
    - Submit
 
 2. Mobile App → API
-   - POST /complaints (multipart/form-data)
+   - POST /complaints (JSON: room_id, asset_id, category, description, priority)
    - Headers: Authorization: Bearer <jwt_token>
-   - Body: room_id, asset_id, category, description, priority, photo file
+   - Then POST /complaints/upload-photo/{id} (multipart) if a photo was chosen
 
 3. API → Business Logic
-   - Validate JWT (get user_id, role)
+   - Validate JWT (get user_id, role from MySQL)
    - Validate input (Pydantic)
-   - Validate photo (type, size, MIME)
+   - Validate photo (extension, magic bytes, size)
 
 4. API → MySQL
-   - BEGIN TRANSACTION
    - INSERT INTO complaint (reporter_id, room_id, asset_id, ...)
+   - Trigger: trg_complaint_validate_asset → asset must be in the room
    - Trigger: trg_complaint_after_insert → INSERT status_history
    - Trigger: trg_complaint_mark_asset_faulty → UPDATE asset SET working_status='faulty'
    - COMMIT
 
 5. API → File System
    - Generate UUID filename
-   - Save file to uploads/
+   - Save file to backend/uploads/
 
 6. API → MongoDB
    - INSERT INTO attachment_metadata (complaint_id, filename, ...)
 
-7. API → Notifier
-   - Log notification in MongoDB
-   - (Optional) Send FCM to admin/authority
-
-8. API → Mobile App
+7. API → Mobile App
    - Response: 201 Created, complaint details (JSON)
 
-9. Mobile App → User
+8. Mobile App → User
    - Show success message
    - Navigate to complaint detail screen
 ```
@@ -439,16 +438,18 @@
 
 ### Authentication
 - JWT tokens with 24-hour expiry
-- bcrypt password hashing (cost factor 12)
-- Tokens stored in flutter_secure_storage (encrypted)
+- bcrypt password hashing (passlib default, cost factor 12)
+- Tokens stored in flutter_secure_storage (also mirrored to shared_preferences as a web fallback)
+- The API refuses to start without a real SECRET_KEY (at least 32 characters, not the placeholder)
 
 ### Authorization
 - Role-Based Access Control (RBAC)
-- Every protected endpoint has role dependency
+- Every protected endpoint requires a token; roles and per-complaint ownership are checked on the server
+- Self-registration can only create student or faculty accounts
 - Roles: student, faculty, maintenance_staff, authority, admin
 
 ### Input Validation
-- Pydantic schemas for all requests
+- Pydantic schemas for request bodies
 - Field-level validators (email, length, regex)
 - Type checking (int, enum, datetime)
 
@@ -462,19 +463,17 @@
 - MIME type verification (magic bytes)
 - Size limit (10MB default)
 - Random UUID filenames (no user input)
-- Path traversal prevention (sanitize_filename)
+- Photos served only by an authorized route that accepts stored names only
 
 ### API Security
 - CORS configured (specific origins)
-- Rate limiting on /auth/login
-- HTTPS in production
-- No sensitive data in logs
+- Rate limit on failed logins (per client + email, in memory)
+- HTTP only in this project; HTTPS would be required in production
 
 ### Database Security
 - Least-privilege accounts
 - Connection pooling with max connections
 - Audit trail (audit_log table)
-- Encrypted connections (TLS) in production
 
 ---
 
@@ -491,12 +490,9 @@
 4. **Caching**: Redis for session tokens, frequent queries
 5. **Message Queue**: RabbitMQ/Kafka for async notifications
 
-### Performance Optimizations
-- Database connection pooling (10 connections)
-- Index optimization (EXPLAIN analysis)
-- View caching (materialized views for analytics)
-- Lazy loading in Flutter (pagination)
-- Background tasks for heavy NLP operations
+### Performance
+- In place: database connection pooling (10 connections), indexes checked with EXPLAIN
+- Possible future work: cached analytics, pagination in the app (the list endpoint returns at most 100 rows)
 
 ---
 
@@ -553,4 +549,3 @@ This architecture demonstrates:
 - ✅ **Security**: Defense in depth with multiple security layers
 - ✅ **Maintainability**: Modular design, documented interfaces
 - ✅ **Academic Rigor**: Full SQL feature demonstration (triggers, procedures, events, views, 3NF)
-- ✅ **Production Readiness**: Security, error handling, logging, monitoring hooks

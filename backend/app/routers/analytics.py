@@ -7,7 +7,7 @@ from typing import List
 import logging
 
 from app.schemas import (
-    ComplaintStats, BuildingStats, StaffWorkloadResponse,
+    ComplaintStats, BuildingStats, RoomStats, StaffWorkloadResponse,
     RecurringFaultResponse
 )
 from app.db import get_mysql_connection
@@ -79,6 +79,26 @@ def get_building_stats(current_user: dict = Depends(require_authority)):
     except Exception as e:
         logger.error(f"Error fetching building stats: {e}")
         raise HTTPException(status_code=500, detail="Error fetching building statistics")
+
+
+@router.get("/rooms", response_model=List[RoomStats])
+def get_room_stats(current_user: dict = Depends(require_authority)):
+    """Get complaint counts per room (busiest rooms first)"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("SELECT * FROM complaints_per_room LIMIT 50")
+        rooms = cursor.fetchall()
+
+        cursor.close()
+        conn.close()
+
+        return rooms
+
+    except Exception as e:
+        logger.error(f"Error fetching room stats: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching room statistics")
 
 
 @router.get("/staff-workload", response_model=List[StaffWorkloadResponse])

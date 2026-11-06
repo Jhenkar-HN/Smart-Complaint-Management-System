@@ -6,7 +6,10 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List, Optional
 import logging
 
+import mysql.connector
+
 from app.schemas import (
+    UserRegister,
     UserStatusUpdate,
     RoomCreate,
     AssetCreate,
@@ -15,6 +18,7 @@ from app.schemas import (
 )
 from app.db import get_mysql_connection
 from app.deps import require_admin, require_authority, get_current_active_user
+from app.security import hash_password
 from app.services.mongo_logging import log_activity
 
 logger = logging.getLogger(__name__)
@@ -70,6 +74,49 @@ def get_users(
         raise HTTPException(status_code=500, detail="Error fetching users")
 
 
+@router.post("/users", status_code=status.HTTP_201_CREATED, response_model=MessageResponse)
+def create_user(user_data: UserRegister, current_user: dict = Depends(require_admin)):
+    """Create an account with any role (admin only)"""
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("SELECT role_id FROM role WHERE role_name = %s", (user_data.role.value,))
+        role_row = cursor.fetchone()
+
+        cursor.execute(
+            """INSERT INTO users (name, email, identifier, password_hash, role_id, status)
+               VALUES (%s, %s, %s, %s, %s, 'active')""",
+            (user_data.name, user_data.email, user_data.identifier,
+             hash_password(user_data.password), role_row["role_id"])
+        )
+        new_user_id = cursor.lastrowid
+        cursor.execute(
+            """INSERT INTO audit_log (user_id, action, entity, entity_id)
+               VALUES (%s, 'CREATE_USER', 'user', %s)""",
+            (current_user["user_id"], new_user_id)
+        )
+        conn.commit()
+
+        cursor.close()
+        conn.close()
+
+        log_activity(
+            current_user["user_id"],
+            "CREATE_USER",
+            entity="user",
+            entity_id=new_user_id,
+            details={"email": user_data.email, "role": user_data.role.value}
+        )
+        return MessageResponse(message=f"User '{user_data.name}' created")
+
+    except mysql.connector.IntegrityError:
+        raise HTTPException(status_code=400, detail="Email or identifier already registered")
+    except Exception as e:
+        logger.error(f"Error creating user: {e}")
+        raise HTTPException(status_code=500, detail="Error creating user")
+
+
 @router.patch("/users/{user_id}/status", response_model=MessageResponse)
 def update_user_status(
     user_id: int,
@@ -77,6 +124,9 @@ def update_user_status(
     current_user: dict = Depends(require_admin)
 ):
     """Activate or deactivate a user (admin only)"""
+    if user_id == current_user["user_id"] and status_data.status != "active":
+        raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
+
     try:
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)

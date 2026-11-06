@@ -17,15 +17,12 @@ python-jose[cryptography]>=3.3.0
 
 # Validation
 pydantic>=2.5.0
-pydantic-settings>=2.1.0
+pydantic-settings>=2.7.0
 email-validator>=2.1.0
 
 # Utilities
 python-dotenv>=1.0.0
 python-dateutil>=2.8.2
-
-# Rate limiting
-slowapi>=0.1.9
 
 # NLP
 scikit-learn>=1.5.0

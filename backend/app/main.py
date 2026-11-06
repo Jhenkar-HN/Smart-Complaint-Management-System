@@ -13,9 +13,9 @@ import os
 from app.config import settings
 from app.db import (
     get_mysql_pool, get_mongodb_client, close_mysql_pool,
-    close_mongodb_clients, ensure_mongodb_indexes
+    close_mongodb_clients, ensure_mongodb_indexes, ConnectionReleaseMiddleware
 )
-from app.routers import auth, campus, complaints, analytics, nlp, notifications, admin
+from app.routers import auth, campus, complaints, analytics, nlp, notifications, admin, files
 
 # Configure logging
 logging.basicConfig(
@@ -80,6 +80,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(ConnectionReleaseMiddleware)
 
 
 # Global exception handler
@@ -93,8 +94,6 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-from fastapi.staticfiles import StaticFiles
-
 # Include routers
 app.include_router(auth.router)
 app.include_router(campus.router)
@@ -103,10 +102,8 @@ app.include_router(analytics.router)
 app.include_router(nlp.router)
 app.include_router(notifications.router)
 app.include_router(admin.router)
-
-# Mount uploads directory
-os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+# Photos are served through an authorized route, not a public static mount
+app.include_router(files.router)
 
 
 @app.get("/")

@@ -51,6 +51,12 @@ CREATE TABLE users (
     FOREIGN KEY (role_id) REFERENCES role(role_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
+-- Authority (HOD / coordinator) responsible for a building's escalations.
+-- Added after users exists because building is created first. NULL = fall back to any active authority.
+ALTER TABLE building
+    ADD COLUMN authority_id INT NULL COMMENT 'Authority who receives escalations for this building',
+    ADD CONSTRAINT fk_building_authority FOREIGN KEY (authority_id) REFERENCES users(user_id) ON DELETE SET NULL;
+
 -- Room table (depends on users for incharge_id FK)
 CREATE TABLE room (
     room_id INT AUTO_INCREMENT PRIMARY KEY,

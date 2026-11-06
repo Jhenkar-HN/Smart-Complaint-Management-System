@@ -36,7 +36,7 @@ BEGIN
         -- Valid transitions:
         -- registered -> assigned
         -- assigned -> in_progress, assigned (reassignment)
-        -- in_progress -> resolved
+        -- in_progress -> resolved, assigned (reassignment mid-work)
         -- resolved -> closed, reopened
         -- reopened -> assigned
 
@@ -54,7 +54,7 @@ BEGIN
                 END IF;
 
             WHEN 'in_progress' THEN
-                IF NEW.status NOT IN ('resolved') THEN
+                IF NEW.status NOT IN ('resolved', 'assigned') THEN
                     SET error_msg = CONCAT('Invalid transition from in_progress to ', NEW.status);
                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = error_msg;
                 END IF;
@@ -85,10 +85,15 @@ CREATE TRIGGER trg_complaint_after_update
 AFTER UPDATE ON complaint
 FOR EACH ROW
 BEGIN
-    -- Log status change if status changed
+    -- Log status change if status changed.
+    -- A trigger cannot see who the application user is, so the stored procedures publish the
+    -- acting user and remarks in session variables first. status_history is then written once
+    -- and never edited. A direct UPDATE (no procedure) falls back to the reporter.
     IF OLD.status != NEW.status THEN
         INSERT INTO status_history (complaint_id, old_status, new_status, changed_by, remarks)
-        VALUES (NEW.complaint_id, OLD.status, NEW.status, NEW.reporter_id, 'Status updated');
+        VALUES (NEW.complaint_id, OLD.status, NEW.status,
+                COALESCE(@actor_user_id, NEW.reporter_id),
+                COALESCE(@status_remarks, 'Status updated'));
     END IF;
 END$$
 

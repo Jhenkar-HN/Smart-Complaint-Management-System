@@ -17,26 +17,22 @@ CREATE USER 'app_user'@'localhost' IDENTIFIED BY 'app_password_change_me';
 -- Grant SELECT across all schema tables and views
 GRANT SELECT ON campus_complaint_db.* TO 'app_user'@'localhost';
 
--- Grant INSERT strictly on required transaction tables
+-- Grant INSERT only where the API inserts rows directly.
+-- assignment, status_history, feedback and escalation_log get NO direct INSERT: those rows are
+-- written only by DEFINER stored procedures and triggers.
 GRANT INSERT ON campus_complaint_db.users TO 'app_user'@'localhost';
 GRANT INSERT ON campus_complaint_db.complaint TO 'app_user'@'localhost';
-GRANT INSERT ON campus_complaint_db.assignment TO 'app_user'@'localhost';
-GRANT INSERT ON campus_complaint_db.status_history TO 'app_user'@'localhost';
-GRANT INSERT ON campus_complaint_db.feedback TO 'app_user'@'localhost';
-GRANT INSERT ON campus_complaint_db.escalation_log TO 'app_user'@'localhost';
 GRANT INSERT ON campus_complaint_db.audit_log TO 'app_user'@'localhost';
 GRANT INSERT ON campus_complaint_db.device_token TO 'app_user'@'localhost';
 GRANT INSERT ON campus_complaint_db.room TO 'app_user'@'localhost';
 GRANT INSERT ON campus_complaint_db.asset TO 'app_user'@'localhost';
 
--- Grant UPDATE strictly on mutable business entities
--- NOTE: status_history, audit_log, escalation_log, and room are immutable (NO UPDATE)
-GRANT UPDATE ON campus_complaint_db.complaint TO 'app_user'@'localhost';
-GRANT UPDATE ON campus_complaint_db.assignment TO 'app_user'@'localhost';
-GRANT UPDATE ON campus_complaint_db.feedback TO 'app_user'@'localhost';
-GRANT UPDATE ON campus_complaint_db.users TO 'app_user'@'localhost';
-GRANT UPDATE ON campus_complaint_db.asset TO 'app_user'@'localhost';
-GRANT UPDATE ON campus_complaint_db.device_token TO 'app_user'@'localhost';
+-- Column-level UPDATE only. app_user has NO UPDATE on complaint, assignment or feedback:
+-- every change to those tables goes through a stored procedure, so the rules cannot be bypassed.
+-- It cannot change users.role_id or password_hash either.
+GRANT UPDATE (status) ON campus_complaint_db.users TO 'app_user'@'localhost';
+GRANT UPDATE (working_status) ON campus_complaint_db.asset TO 'app_user'@'localhost';
+GRANT UPDATE (platform, updated_at) ON campus_complaint_db.device_token TO 'app_user'@'localhost';
 
 -- Grant DELETE strictly on temporary/revocable tokens (NO DELETE on complaints, logs, history)
 GRANT DELETE ON campus_complaint_db.device_token TO 'app_user'@'localhost';
@@ -46,6 +42,7 @@ GRANT EXECUTE ON PROCEDURE campus_complaint_db.assign_complaint TO 'app_user'@'l
 GRANT EXECUTE ON PROCEDURE campus_complaint_db.update_complaint_status TO 'app_user'@'localhost';
 GRANT EXECUTE ON PROCEDURE campus_complaint_db.close_complaint TO 'app_user'@'localhost';
 GRANT EXECUTE ON PROCEDURE campus_complaint_db.run_escalation_check TO 'app_user'@'localhost';
+GRANT EXECUTE ON PROCEDURE campus_complaint_db.update_complaint_priority TO 'app_user'@'localhost';
 
 -- 2. Create migration/admin user for schema maintenance (localhost only)
 CREATE USER 'migration_admin'@'localhost' IDENTIFIED BY 'admin_password_change_me';

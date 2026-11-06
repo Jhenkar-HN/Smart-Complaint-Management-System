@@ -14,6 +14,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
   bool _isLoading = true;
   ComplaintStats? _stats;
   List<BuildingStat> _buildingStats = [];
+  List<RoomStat> _roomStats = [];
   List<StaffWorkload> _staffWorkloads = [];
   List<RecurringFault> _recurringFaults = [];
 
@@ -28,6 +29,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
     try {
       final stats = await ApiService.getStats();
       final buildings = await ApiService.getBuildingStats();
+      final rooms = await ApiService.getRoomStats();
       final staff = await ApiService.getStaffWorkload();
       final recurring = await ApiService.getRecurringFaults();
 
@@ -35,6 +37,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
         setState(() {
           _stats = stats;
           _buildingStats = buildings;
+          _roomStats = rooms;
           _staffWorkloads = staff;
           _recurringFaults = recurring;
           _isLoading = false;
@@ -211,7 +214,10 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
                                       child: Icon(Icons.business, color: Colors.white, size: 20),
                                     ),
                                     title: Text(b.buildingName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    subtitle: Text('Total: ${b.totalComplaints} complaints'),
+                                    subtitle: Text(
+                                      'Total: ${b.totalComplaints} complaints'
+                                      '${b.avgResolutionHours == null ? '' : ' | Avg resolution: ${b.avgResolutionHours!.toStringAsFixed(1)} h'}',
+                                    ),
                                     trailing: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
@@ -225,6 +231,45 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
                                           color: Colors.orange.shade900,
                                         ),
                                       ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+
+                    // Complaints per Room (busiest first)
+                    if (_roomStats.isNotEmpty) ...[
+                      Card(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Complaints by Room (MySQL View)',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 12),
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: _roomStats.length > 10 ? 10 : _roomStats.length,
+                                separatorBuilder: (_, __) => const Divider(),
+                                itemBuilder: (ctx, i) {
+                                  final r = _roomStats[i];
+                                  return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(r.roomName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    subtitle: Text(r.buildingName),
+                                    trailing: Text(
+                                      '${r.totalComplaints} total | ${r.openComplaints} open',
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
                                     ),
                                   );
                                 },

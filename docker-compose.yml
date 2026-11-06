@@ -14,7 +14,6 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./sql:/docker-entrypoint-initdb.d
     command: --default-authentication-plugin=mysql_native_password --event-scheduler=ON
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]

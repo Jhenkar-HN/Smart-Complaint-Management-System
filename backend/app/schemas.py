@@ -63,7 +63,8 @@ class UserRegister(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr
     identifier: str = Field(..., min_length=3, max_length=50, description="USN or Employee ID")
-    password: str = Field(..., min_length=6, max_length=100)
+    # bcrypt only uses the first 72 bytes of a password
+    password: str = Field(..., min_length=6, max_length=72)
     role: RoleEnum
 
     @field_validator('identifier')
@@ -142,7 +143,7 @@ class ComplaintCreate(BaseModel):
     room_id: int
     asset_id: Optional[int] = None
     category: ComplaintCategoryEnum
-    description: str = Field(..., min_length=10, max_length=2000)
+    description: str = Field(..., min_length=5, max_length=2000)
     priority: PriorityEnum = PriorityEnum.MEDIUM
 
 
@@ -269,6 +270,16 @@ class ComplaintStats(BaseModel):
 
 class BuildingStats(BaseModel):
     building_id: int
+    building_name: str
+    total_complaints: int
+    open_complaints: int
+    avg_resolution_hours: Optional[float]
+
+
+class RoomStats(BaseModel):
+    room_id: int
+    room_no: str
+    room_name: str
     building_name: str
     total_complaints: int
     open_complaints: int

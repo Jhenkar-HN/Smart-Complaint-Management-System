@@ -61,6 +61,12 @@ def load_model(model_path: str = None):
         logger.error(f"Error loading NLP models: {e}")
 
 
+def model_status() -> dict:
+    """Which models are available (used by GET /nlp/health)"""
+    load_model()
+    return {"category_model": _classifier is not None and _vectorizer is not None}
+
+
 def predict_category(text: str) -> Tuple[str, float]:
     """
     Predict complaint category

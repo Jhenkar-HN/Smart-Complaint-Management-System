@@ -23,6 +23,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   Complaint? _complaint;
   List<StatusHistoryItem> _history = [];
   List<ComplaintPhoto> _photos = [];
+  Map<String, String> _imageHeaders = const {};
 
   @override
   void initState() {
@@ -33,8 +34,10 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   Future<void> _loadDetails() async {
     setState(() => _isLoading = true);
     final data = await ApiService.getComplaintDetail(widget.complaintId);
+    final imageHeaders = await ApiService.imageHeaders();
     if (data != null && mounted) {
       setState(() {
+        _imageHeaders = imageHeaders;
         _complaint = data['complaint'] as Complaint;
         _history = data['status_history'] as List<StatusHistoryItem>;
         _photos = data['photos'] as List<ComplaintPhoto>;
@@ -716,6 +719,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                                             borderRadius: BorderRadius.circular(8),
                                             child: Image.network(
                                               url,
+                                              headers: _imageHeaders,
                                               width: 160,
                                               height: 120,
                                               fit: BoxFit.cover,

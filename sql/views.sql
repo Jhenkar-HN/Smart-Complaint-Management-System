@@ -131,6 +131,26 @@ GROUP BY c.complaint_id, c.description, c.priority, c.status, c.escalation_level
          c.created_at, u_reporter.name, r.name, b.name, u_authority.name
 ORDER BY c.escalation_level DESC, c.created_at ASC;
 
+-- View 8: Complaints per room (rooms that have at least one complaint)
+CREATE OR REPLACE VIEW complaints_per_room AS
+SELECT
+    r.room_id,
+    r.room_no,
+    r.name AS room_name,
+    b.name AS building_name,
+    COUNT(c.complaint_id) AS total_complaints,
+    SUM(CASE WHEN c.status <> 'closed' THEN 1 ELSE 0 END) AS open_complaints,
+    AVG(CASE
+        WHEN c.closed_at IS NOT NULL THEN
+            TIMESTAMPDIFF(HOUR, c.created_at, c.closed_at)
+        END) AS avg_resolution_hours
+FROM room r
+JOIN floor f ON r.floor_id = f.floor_id
+JOIN building b ON f.building_id = b.building_id
+JOIN complaint c ON r.room_id = c.room_id
+GROUP BY r.room_id, r.room_no, r.name, b.name
+ORDER BY total_complaints DESC;
+
 -- View 7: Comprehensive complaint detail view (for API)
 CREATE OR REPLACE VIEW complaint_detail_v AS
 SELECT

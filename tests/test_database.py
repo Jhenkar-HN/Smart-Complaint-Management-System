@@ -395,4 +395,212 @@ def test_app_user_cannot_update_or_delete_status_history():
     app_conn.close()
 
 
+def _app_user_connection():
+    return mysql.connector.connect(
+        host=os.environ.get('MYSQL_HOST', 'localhost'),
+        user=os.environ.get('MYSQL_USER', 'app_user'),
+        password=os.environ.get('MYSQL_PASSWORD', 'app_password_change_me'),
+        database=os.environ.get('MYSQL_DATABASE', 'campus_complaint_db'),
+    )
+
+
+@pytest.mark.parametrize("statement", [
+    "UPDATE complaint SET status = 'closed' WHERE complaint_id = -1",
+    "UPDATE complaint SET priority = 'low' WHERE complaint_id = -1",
+    "UPDATE assignment SET is_active = FALSE WHERE assignment_id = -1",
+    "UPDATE feedback SET rating = 5 WHERE feedback_id = -1",
+    "UPDATE users SET role_id = 5 WHERE user_id = -1",
+    "UPDATE users SET password_hash = 'x' WHERE user_id = -1",
+    "UPDATE escalation_log SET level = 1 WHERE escalation_id = -1",
+    "INSERT INTO status_history (complaint_id, new_status, changed_by) VALUES (1, 'closed', 1)",
+    "INSERT INTO assignment (complaint_id, staff_id, assigned_by) VALUES (1, 1, 1)",
+    "INSERT INTO feedback (complaint_id, rating) VALUES (1, 5)",
+    "INSERT INTO escalation_log (complaint_id, level, escalated_to) VALUES (1, 1, 1)",
+    "DELETE FROM complaint WHERE complaint_id = -1",
+    "DELETE FROM users WHERE user_id = -1",
+    "DROP TABLE feedback",
+    "SELECT user FROM mysql.user",
+])
+def test_app_user_cannot_bypass_procedures(statement):
+    """app_user must be denied direct writes that are reserved for DEFINER procedures"""
+    conn = _app_user_connection()
+    cursor = conn.cursor()
+    with pytest.raises(mysql.connector.Error) as exc:
+        cursor.execute(statement)
+    assert "denied" in str(exc.value).lower(), f"Expected a privilege error, got: {exc.value}"
+    conn.close()
+
+
+def test_app_user_changes_complaint_only_through_definer_procedure(db_conn):
+    """The procedure runs with its definer's rights, so it succeeds where the direct UPDATE fails"""
+    cursor = db_conn.cursor(dictionary=True)
+    cursor.execute("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM role WHERE role_name = 'admin') LIMIT 1")
+    admin_id = cursor.fetchone()['user_id']
+    cursor.execute("SELECT room_id FROM room LIMIT 1")
+    room_id = cursor.fetchone()['room_id']
+    cursor.execute("SELECT category_id FROM complaint_category LIMIT 1")
+    category_id = cursor.fetchone()['category_id']
+    cursor.execute(
+        """INSERT INTO complaint (reporter_id, room_id, category_id, description, priority)
+           VALUES (%s, %s, %s, 'DEFINER rights test', 'low')""",
+        (admin_id, room_id, category_id)
+    )
+    cid = cursor.lastrowid
+    db_conn.commit()
+
+    app_conn = _app_user_connection()
+    app_cursor = app_conn.cursor()
+    with pytest.raises(mysql.connector.Error) as exc:
+        app_cursor.execute("UPDATE complaint SET priority = 'high' WHERE complaint_id = %s", (cid,))
+    assert "denied" in str(exc.value).lower()
+
+    app_cursor.callproc('update_complaint_priority', [cid, 'high', admin_id])
+    app_conn.commit()
+    app_conn.close()
+
+    db_conn.commit()  # end our snapshot so we read the new value
+    cursor.execute("SELECT priority FROM complaint WHERE complaint_id = %s", (cid,))
+    assert cursor.fetchone()['priority'] == 'high'
+    cursor.close()
+
+
+def _overdue_complaint(cursor, conn):
+    cursor.execute("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM role WHERE role_name = 'student') LIMIT 1")
+    student_id = cursor.fetchone()['user_id']
+    cursor.execute(
+        """SELECT r.room_id, f.building_id FROM room r JOIN floor f ON r.floor_id = f.floor_id
+           WHERE r.type = 'classroom' LIMIT 1"""
+    )
+    location = cursor.fetchone()
+    cursor.execute("SELECT category_id FROM complaint_category LIMIT 1")
+    category_id = cursor.fetchone()['category_id']
+    cursor.execute(
+        """INSERT INTO complaint (reporter_id, room_id, category_id, description, priority)
+           VALUES (%s, %s, %s, 'Escalation target test', 'high')""",
+        (student_id, location['room_id'], category_id)
+    )
+    cid = cursor.lastrowid
+    cursor.execute("UPDATE complaint SET created_at = NOW() - INTERVAL 72 HOUR WHERE complaint_id = %s", (cid,))
+    conn.commit()
+    return cid, location['building_id']
+
+
+def test_escalation_goes_to_the_buildings_authority(db_conn):
+    """Each building can name its own authority; escalations go to that person"""
+    cursor = db_conn.cursor(dictionary=True)
+    cid, building_id = _overdue_complaint(cursor, db_conn)
+
+    cursor.execute("SELECT authority_id FROM building WHERE building_id = %s", (building_id,))
+    original = cursor.fetchone()['authority_id']
+    cursor.execute("SELECT role_id FROM role WHERE role_name = 'authority'")
+    authority_role = cursor.fetchone()['role_id']
+    cursor.execute(
+        """INSERT INTO users (name, email, identifier, password_hash, role_id)
+           VALUES ('Second HOD', 'second.hod@example.com', 'EMP-HOD-TEST', 'x', %s)""",
+        (authority_role,)
+    )
+    second_hod = cursor.lastrowid
+    try:
+        cursor.execute("UPDATE building SET authority_id = %s WHERE building_id = %s", (second_hod, building_id))
+        db_conn.commit()
+
+        cursor.callproc('run_escalation_check')
+        db_conn.commit()
+
+        cursor.execute("SELECT escalated_to FROM escalation_log WHERE complaint_id = %s", (cid,))
+        assert cursor.fetchone()['escalated_to'] == second_hod
+    finally:
+        cursor.execute("UPDATE building SET authority_id = %s WHERE building_id = %s", (original, building_id))
+        cursor.execute("DELETE FROM complaint WHERE complaint_id = %s", (cid,))
+        cursor.execute("DELETE FROM users WHERE user_id = %s", (second_hod,))
+        db_conn.commit()
+        cursor.close()
+
+
+def test_escalation_falls_back_to_admin_without_authority(db_conn):
+    """With no active authority the loop must still run and escalate to an admin.
+
+    Regression: the failed SELECT INTO for the authority set the cursor's done flag, so the
+    loop used to exit on its first iteration and nothing was escalated.
+    """
+    cursor = db_conn.cursor(dictionary=True)
+    cid, building_id = _overdue_complaint(cursor, db_conn)
+
+    cursor.execute("SELECT building_id, authority_id FROM building")
+    buildings = cursor.fetchall()
+    cursor.execute(
+        """SELECT user_id FROM users WHERE status = 'active'
+           AND role_id = (SELECT role_id FROM role WHERE role_name = 'authority')"""
+    )
+    authorities = [row['user_id'] for row in cursor.fetchall()]
+    cursor.execute("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM role WHERE role_name = 'admin')")
+    admin_ids = [row['user_id'] for row in cursor.fetchall()]
+    try:
+        cursor.execute("UPDATE building SET authority_id = NULL")
+        for user_id in authorities:
+            cursor.execute("UPDATE users SET status = 'inactive' WHERE user_id = %s", (user_id,))
+        db_conn.commit()
+
+        cursor.callproc('run_escalation_check')
+        db_conn.commit()
+
+        cursor.execute("SELECT escalated_to FROM escalation_log WHERE complaint_id = %s", (cid,))
+        row = cursor.fetchone()
+        assert row is not None, "Complaint was not escalated"
+        assert row['escalated_to'] in admin_ids
+    finally:
+        for user_id in authorities:
+            cursor.execute("UPDATE users SET status = 'active' WHERE user_id = %s", (user_id,))
+        for building in buildings:
+            cursor.execute("UPDATE building SET authority_id = %s WHERE building_id = %s",
+                           (building['authority_id'], building['building_id']))
+        cursor.execute("DELETE FROM complaint WHERE complaint_id = %s", (cid,))
+        db_conn.commit()
+        cursor.close()
+
+
+def test_status_history_procedure_does_not_edit_existing_rows(db_conn):
+    """update_complaint_status must only add history, and must reject a no-op status change"""
+    cursor = db_conn.cursor(dictionary=True)
+    cid, _ = _overdue_complaint(cursor, db_conn)
+    cursor.execute("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM role WHERE role_name = 'maintenance_staff') LIMIT 1")
+    staff_id = cursor.fetchone()['user_id']
+    cursor.execute("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM role WHERE role_name = 'admin') LIMIT 1")
+    admin_id = cursor.fetchone()['user_id']
+
+    cursor.callproc('assign_complaint', [cid, staff_id, admin_id, 'assign remark'])
+    cursor.callproc('update_complaint_status', [cid, 'in_progress', staff_id, 'first remark'])
+    db_conn.commit()
+
+    with pytest.raises(mysql.connector.Error) as exc:
+        cursor.callproc('update_complaint_status', [cid, 'in_progress', admin_id, 'second remark'])
+    assert "already in_progress" in str(exc.value)
+    db_conn.rollback()
+
+    cursor.execute(
+        "SELECT new_status, changed_by, remarks FROM status_history WHERE complaint_id = %s ORDER BY history_id",
+        (cid,)
+    )
+    rows = cursor.fetchall()
+    assert [(r['new_status'], r['changed_by'], r['remarks']) for r in rows[-2:]] == [
+        ('assigned', admin_id, 'assign remark'),
+        ('in_progress', staff_id, 'first remark'),
+    ]
+
+    # The session variables must not leak into a later direct statement on this connection
+    cursor.execute("SELECT @actor_user_id AS actor, @status_remarks AS remarks")
+    leftovers = cursor.fetchone()
+    assert leftovers['actor'] is None and leftovers['remarks'] is None
+
+    cursor.execute("DELETE FROM complaint WHERE complaint_id = %s", (cid,))
+    db_conn.commit()
+    cursor.close()
+
+
+def test_complaints_per_room_view(db_conn):
+    cursor = db_conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM complaints_per_room LIMIT 1")
+    row = cursor.fetchone()
+    assert row is not None and row['total_complaints'] >= 1
+    cursor.close()
 

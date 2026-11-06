@@ -29,6 +29,12 @@ class ApiService {
     return headers;
   }
 
+  /// Complaint photos are served only to authorized users, so images need the token too.
+  static Future<Map<String, String>> imageHeaders() async {
+    final token = await StorageService.getToken();
+    return token != null && token.isNotEmpty ? {'Authorization': 'Bearer $token'} : const {};
+  }
+
   // --- AUTH ---
   static Future<Map<String, dynamic>> login(String email, String password) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/auth/login');
@@ -384,6 +390,18 @@ class ApiService {
       if (response.statusCode == 200) {
         final list = jsonDecode(response.body) as List;
         return list.map((e) => BuildingStat.fromJson(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<List<RoomStat>> getRoomStats() async {
+    final url = Uri.parse('${ApiConfig.baseUrl}/analytics/rooms');
+    try {
+      final response = await client.get(url, headers: await _headers());
+      if (response.statusCode == 200) {
+        final list = jsonDecode(response.body) as List;
+        return list.map((e) => RoomStat.fromJson(e)).toList();
       }
     } catch (_) {}
     return [];
