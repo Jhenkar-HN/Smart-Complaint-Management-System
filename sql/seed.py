@@ -117,20 +117,24 @@ def seed_buildings_floors_rooms(cursor):
     # Seed rooms (will add incharge_id after creating faculty)
     rooms = []
 
-    # Laboratory Building - 14 labs + washrooms + lift
+    # Laboratory Building - 16 labs + washrooms + lift
     lab_building_floors = [f for f in floors if f[0] == buildings['Laboratory Building']]
+    # Listed in order, L1 to L16. The college's table gives each lab's floor, not its subject.
     lab_names = [
         'DBMS Lab', 'OS Lab', 'CN Lab', 'AI Lab', 'ML Lab',
         'Data Structures Lab', 'Programming Lab', 'Web Tech Lab',
         'Compiler Lab', 'Software Engineering Lab', 'Cloud Computing Lab',
-        'IoT Lab', 'Cyber Security Lab', 'Mobile Computing Lab'
+        'IoT Lab', 'Cyber Security Lab', 'Mobile Computing Lab',
+        'PG Lab 1', 'PG Lab 2'
     ]
+    # Labs per floor: L1-L4 ground, L5-L10 first, L11-L14 and PG labs L15-L16 second
+    labs_per_floor = {0: 4, 1: 6, 2: 6}
 
     lab_idx = 0
     for _, floor_no, floor_id in lab_building_floors[:3]:
         # Labs
-        for i in range(5 if lab_idx + 5 <= len(lab_names) else len(lab_names) - lab_idx):
-            room_no = f"L{floor_no}{i+1:02d}"
+        for _ in range(labs_per_floor[floor_no]):
+            room_no = f"L{lab_idx + 1}"
             cursor.execute(
                 "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
                 (floor_id, room_no, lab_names[lab_idx], 'lab', random.randint(30, 60))

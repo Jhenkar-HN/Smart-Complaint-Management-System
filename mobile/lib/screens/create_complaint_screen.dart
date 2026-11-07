@@ -110,6 +110,11 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
     });
   }
 
+  /// Long room names wrap to a second line instead of overflowing the field.
+  Widget _dropdownText(String text) {
+    return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis);
+  }
+
   Future<void> _pickImage(ImageSource source) async {
     try {
       final picked = await pickComplaintPhoto(_picker, source);
@@ -258,11 +263,13 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                   children: [
                                     const Icon(Icons.edit_note, color: Colors.indigo),
                                     const SizedBox(width: 8),
-                                    const Text(
-                                      'Complaint Description',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                    const Expanded(
+                                      child: Text(
+                                        'Complaint Description',
+                                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      ),
                                     ),
-                                    const Spacer(),
+                                    const SizedBox(width: 8),
                                     OutlinedButton.icon(
                                       icon: _isSuggestingNLP
                                           ? const SizedBox(
@@ -354,9 +361,11 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                   children: [
                                     Icon(Icons.location_on_outlined, color: Colors.indigo),
                                     SizedBox(width: 8),
-                                    Text(
-                                      'Location & Equipment',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                    Expanded(
+                                      child: Text(
+                                        'Location & Equipment',
+                                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -364,13 +373,15 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
                                 // Building
                                 DropdownButtonFormField<Building>(
+                                  isExpanded: true,
+                                  isDense: false,
                                   value: _selectedBuilding,
                                   decoration: const InputDecoration(
                                     labelText: 'Building',
                                     border: OutlineInputBorder(),
                                   ),
                                   items: _buildings.map((b) {
-                                    return DropdownMenuItem(value: b, child: Text(b.name));
+                                    return DropdownMenuItem(value: b, child: _dropdownText(b.name));
                                   }).toList(),
                                   onChanged: (b) {
                                     if (b != null) {
@@ -383,6 +394,8 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
                                 // Floor
                                 DropdownButtonFormField<Floor>(
+                                  isExpanded: true,
+                                  isDense: false,
                                   value: _selectedFloor,
                                   decoration: const InputDecoration(
                                     labelText: 'Floor',
@@ -401,14 +414,17 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                 const SizedBox(height: 12),
 
                                 // Room
+                                // isDense is off so the field grows: dense mode clips a wrapped name to one line
                                 DropdownButtonFormField<Room>(
+                                  isExpanded: true,
+                                  isDense: false,
                                   value: _selectedRoom,
                                   decoration: const InputDecoration(
                                     labelText: 'Room',
                                     border: OutlineInputBorder(),
                                   ),
                                   items: _rooms.map((r) {
-                                    return DropdownMenuItem(value: r, child: Text(r.displayName));
+                                    return DropdownMenuItem(value: r, child: _dropdownText(r.displayName));
                                   }).toList(),
                                   onChanged: (r) {
                                     if (r != null) {
@@ -421,20 +437,22 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
                                 // Asset (Optional)
                                 DropdownButtonFormField<Asset?>(
+                                  isExpanded: true,
+                                  isDense: false,
                                   value: _selectedAsset,
                                   decoration: const InputDecoration(
                                     labelText: 'Asset / Device (Optional)',
                                     border: OutlineInputBorder(),
                                   ),
                                   items: [
-                                    const DropdownMenuItem<Asset?>(
+                                    DropdownMenuItem<Asset?>(
                                       value: null,
-                                      child: Text('None / General Room Fault'),
+                                      child: _dropdownText('None / General Room Fault'),
                                     ),
                                     ..._assets.map((a) {
                                       return DropdownMenuItem<Asset?>(
                                         value: a,
-                                        child: Text('${a.name} (${a.category})'),
+                                        child: _dropdownText('${a.name} (${a.category})'),
                                       );
                                     }),
                                   ],
@@ -530,9 +548,11 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                   children: [
                                     Icon(Icons.camera_alt_outlined, color: Colors.indigo),
                                     SizedBox(width: 8),
-                                    Text(
-                                      'Attach Photo (Optional)',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                    Expanded(
+                                      child: Text(
+                                        'Attach Photo (Optional)',
+                                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      ),
                                     ),
                                   ],
                                 ),

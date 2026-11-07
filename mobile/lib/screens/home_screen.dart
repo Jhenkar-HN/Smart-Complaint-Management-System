@@ -410,67 +410,73 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top tags row
+              // Top tags row: the tags wrap onto a second line when they don't fit beside the date
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '#${c.complaintId}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 12),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _getStatusColor(c.status).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      c.status.toUpperCase(),
-                      style: TextStyle(
-                        color: _getStatusColor(c.status),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '#${c.complaintId}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 12),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _getStatusColor(c.status).withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            c.status.toUpperCase(),
+                            style: TextStyle(
+                              color: _getStatusColor(c.status),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _getPriorityColor(c.priority).withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            c.priority.toUpperCase(),
+                            style: TextStyle(
+                              color: _getPriorityColor(c.priority),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        if (c.isEscalated)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade100,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.warning, size: 10, color: Colors.red),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'ESCALATED L${c.escalationLevel}',
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _getPriorityColor(c.priority).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      c.priority.toUpperCase(),
-                      style: TextStyle(
-                        color: _getPriorityColor(c.priority),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                  if (c.isEscalated) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade100,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.warning, size: 10, color: Colors.red),
-                          const SizedBox(width: 2),
-                          Text(
-                            'ESCALATED L${c.escalationLevel}',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
                   Text(
                     c.createdAt.split('T').first,
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
@@ -497,19 +503,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       '${c.buildingName} • ${c.roomName} (${c.roomNo})',
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (c.staffName != null) ...[
-                    Icon(Icons.engineering, size: 14, color: Colors.teal.shade700),
-                    const SizedBox(width: 4),
-                    Text(
-                      c.staffName!,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.teal.shade800),
-                    ),
-                  ],
                 ],
               ),
+              // On its own line, so it never squeezes the room name out of view
+              if (c.staffName != null) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.engineering, size: 14, color: Colors.teal.shade700),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        c.staffName!,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.teal.shade800),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

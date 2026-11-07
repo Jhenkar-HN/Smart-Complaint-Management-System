@@ -46,7 +46,7 @@ Show the ER diagram and say:
 ```sql
 SHOW TABLES;              -- 24 rows: 16 tables + 8 views
 DESCRIBE complaint;
-SELECT COUNT(*) FROM complaint;   -- 68
+SELECT COUNT(*) FROM complaint;   -- 66
 ```
 Point out that `complaint` stores `room_id` but no building or floor column, and say that this is what 3NF means here.
 
@@ -57,72 +57,72 @@ Point out that `complaint` stores `room_id` but no building or floor column, and
 4. Tap **AI Detect**. It suggests category *electrical* and priority *high*, and detects *Classroom 101*.
    - Say: "There's no keyword like 'sparks' here. A classifier trained on labelled complaints rates it high. It's only a suggestion, so the user can change it. Its accuracy is limited, and I can show you the numbers."
 5. Choose **Building**: Classroom Building, **Floor**: 0, **Room**: Classroom 101.
-6. Tap **Submit Complaint**. On a freshly reset database this is **#69**.
+6. Tap **Submit Complaint**. On a freshly reset database this is **#67**.
 
 Person B runs this to show that **a trigger** wrote the history row:
 ```sql
 SELECT old_status, new_status, changed_by, remarks
-FROM status_history WHERE complaint_id = 69;
+FROM status_history WHERE complaint_id = 67;
 -- NULL -> registered, by user 12 (Rahul), 'Complaint created'
 ```
 
 ### 3:30 Authority assigns (1 minute, Person A)
 1. Tap the **Logout** icon (top right), and log in as **hod.cse@rvce.edu.in**.
-2. Open **#69**, tap **Assign Staff**, choose **Ramesh Electrician**, and enter the remark `Please check today`. Tap **Assign**.
+2. Open **#67**, tap **Assign Staff**, choose **Ramesh Electrician**, and enter the remark `Please check today`. Tap **Assign**.
 
 Person B:
 ```sql
-SELECT staff_id, assigned_by, is_active FROM assignment WHERE complaint_id = 69;
+SELECT staff_id, assigned_by, is_active FROM assignment WHERE complaint_id = 67;
 -- 3, 2, 1
 SELECT old_status, new_status, changed_by, remarks
-FROM status_history WHERE complaint_id = 69;
+FROM status_history WHERE complaint_id = 67;
 -- registered -> assigned, by user 2 (the HOD, not the reporter)
 ```
 Say: "The app called the `assign_complaint` procedure, which checks that the target is active maintenance staff and does everything in one transaction."
 
 ### 4:30 Staff works on it (1 minute, Person A)
-1. Log out, and log in as **ramesh.m@rvce.edu.in**. Open **#69**.
+1. Log out, and log in as **ramesh.m@rvce.edu.in**. Open **#67**.
 2. Tap **Update Status & Completion Photo**, choose **In Progress**, add the remark `On my way`, and tap **Update**.
 3. Tap the same button again, choose **Resolved**, add the remark `Tightened the wiring`, optionally attach a photo, and tap **Update**.
 
 ### 5:30 Reporter closes it (1 minute, Person A)
-1. Log out, and log in as **rahul.k@rvce.edu.in**. Open **#69**.
+1. Log out, and log in as **rahul.k@rvce.edu.in**. Open **#67**.
 2. Tap **Review Resolution & Provide Feedback**, give 5 stars, add a comment, choose **Accept & Close (Satisfied)**, and tap **Accept & Close**.
 3. Scroll to **Lifecycle Audit Trail** and show the five rows.
 
 Person B:
 ```sql
-SELECT status, created_at, closed_at FROM complaint WHERE complaint_id = 69;
+SELECT status, created_at, closed_at FROM complaint WHERE complaint_id = 67;
 -- closed, with closed_at set by a trigger, not by the application
-SELECT rating, comment FROM feedback WHERE complaint_id = 69;
+SELECT rating, comment FROM feedback WHERE complaint_id = 67;
 ```
 
 ### 6:30 The rules can't be bypassed (1.5 minutes, Person B)
 **Trigger, Window 1 (even root can't skip a step):**
 ```sql
-SELECT status FROM complaint WHERE complaint_id = 55;   -- registered
-UPDATE complaint SET status = 'resolved' WHERE complaint_id = 55;
+SELECT status FROM complaint WHERE complaint_id = 56;   -- registered
+UPDATE complaint SET status = 'resolved' WHERE complaint_id = 56;
 -- ERROR 1644 (45000): Invalid transition from registered to resolved
 ```
 
 **Rollback, Window 1:**
 ```sql
-SELECT COUNT(*) FROM assignment WHERE complaint_id = 55;   -- 0
-CALL assign_complaint(55, 12, 1, 'Assigning to a student');
+SELECT COUNT(*) FROM assignment WHERE complaint_id = 56;   -- 0
+CALL assign_complaint(56, 12, 1, 'Assigning to a student');
 -- ERROR 1644 (45000): User is not maintenance staff, role is: student
-SELECT COUNT(*) FROM assignment WHERE complaint_id = 55;   -- still 0
+SELECT COUNT(*) FROM assignment WHERE complaint_id = 56;   -- still 0
 ```
 
 **Least privilege, Window 2 (app_user):**
 ```sql
-UPDATE complaint SET priority = 'low' WHERE complaint_id = 55;
+UPDATE complaint SET priority = 'low' WHERE complaint_id = 56;
 -- ERROR 1142 (42000): UPDATE command denied to user 'app_user'@'localhost' for table 'complaint'
 UPDATE users SET role_id = 5 WHERE user_id = 12;
 -- ERROR 1143 (42000): UPDATE command denied ... for column 'role_id' in table 'users'
-DELETE FROM status_history WHERE complaint_id = 55;
+DELETE FROM status_history WHERE complaint_id = 56;
 -- ERROR 1142 (42000): DELETE command denied ...
-CALL update_complaint_priority(55, 'medium', 1);        -- works
-SELECT priority FROM complaint WHERE complaint_id = 55; -- medium
+CALL update_complaint_priority(56, 'medium', 1);        -- works
+SELECT priority FROM complaint WHERE complaint_id = 56; -- medium
 ```
 Say: "The same account can't update the table directly, but it can call the procedure, because the procedure runs with its definer's rights. So if the API were compromised, it still couldn't skip the rules."
 
@@ -139,18 +139,18 @@ SELECT c.complaint_id, c.priority, c.status, c.escalation_level,
 FROM complaint c JOIN escalation_policy ep ON c.priority = ep.priority
 WHERE c.status NOT IN ('resolved', 'closed')
   AND TIMESTAMPDIFF(HOUR, c.created_at, NOW()) > ep.max_hours * (c.escalation_level + 1);
--- 3 overdue complaints on a fresh reset: #64, #65 and #66 (high, 72 hours, limit 48)
+-- 3 overdue complaints on a fresh reset: #62, #63 and #64 (high, 72 hours, limit 48)
 -- Empty once the event has run, because their limit is then 96 hours
 
 CALL run_escalation_check();
 
 SELECT el.complaint_id, el.level, u.name AS escalated_to
 FROM escalation_log el JOIN users u ON el.escalated_to = u.user_id;
-SELECT complaint_id, escalation_level FROM complaint WHERE complaint_id = 64;  -- level 1
+SELECT complaint_id, escalation_level FROM complaint WHERE complaint_id = 62;  -- level 1
 ```
 Run the `escalation_log` query either way. **The event runs every 30 minutes, so if you reset 30 minutes before the demo it has probably already escalated these three.** The overdue query is then empty and the CALL adds nothing, so simply show the three `escalation_log` rows. Calling it again changes nothing, which is correct: their next limit is 96 hours (see Q19).
 
-Person A then logs in as the HOD and opens the **Notifications** bell, which shows one Level 1 notification each for #64, #65 and #66. The API checks for new escalations every 60 seconds, so give it up to a minute.
+Person A then logs in as the HOD and opens the **Notifications** bell, which shows one Level 1 notification each for #62, #63 and #64. The API checks for new escalations every 60 seconds, so give it up to a minute.
 
 ### 9:00 Analytics and indexes (45 seconds)
 Person A, as HOD: tap the **Analytics & Reports** icon. Scroll through complaints by building and room, average resolution time, staff workload, recurring faults and the escalated count.
@@ -160,7 +160,7 @@ Person B, Window 1:
 EXPLAIN SELECT * FROM complaint
 IGNORE INDEX (idx_complaint_status, idx_complaint_priority, idx_complaint_status_priority_created)
 WHERE status = 'assigned' AND priority = 'high' ORDER BY created_at;
--- type ALL, about 69 rows, Using filesort
+-- type ALL, about 66 rows, Using filesort
 
 EXPLAIN SELECT * FROM complaint
 WHERE status = 'assigned' AND priority = 'high' ORDER BY created_at;
@@ -265,7 +265,7 @@ ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 5 SECOND;
 -- wait a few seconds, then check escalation_log and last_executed
 ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 30 MINUTE;
 ```
-We tried this on the older seed, which had many overdue complaints: a 3-second interval produced 18 escalation rows and the API created exactly 18 notifications. Note that `ALTER EVENT` restarts the schedule, which fires one more run immediately. With the current seed, don't expect many rows: it stops at the three overdue complaints. We also watched the real 30-minute schedule on the current seed: the first run escalated #64, #65 and #66 and gave 3 notifications, and the run 30 minutes later added nothing. Run `.\reset_demo.ps1` afterwards to return to clean data.
+We tried this on the older seed, which had many overdue complaints: a 3-second interval produced 18 escalation rows and the API created exactly 18 notifications. Note that `ALTER EVENT` restarts the schedule, which fires one more run immediately. With the current seed, don't expect many rows: it stops at the three overdue complaints. We also watched the real 30-minute schedule on the current seed: the first run escalated the 3 overdue complaints and gave 3 notifications, and the run 30 minutes later added nothing. Run `.\reset_demo.ps1` afterwards to return to clean data.
 
 ### Transactions and indexes
 

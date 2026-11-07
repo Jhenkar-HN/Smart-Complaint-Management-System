@@ -117,6 +117,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                   const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
                 else if (workloads.isNotEmpty) ...[
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     value: workloads.any((w) => w.userId == selectedStaffId)
                         ? selectedStaffId
                         : workloads.first.userId,
@@ -511,7 +512,10 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     // Status Badge
                                     Container(
@@ -530,7 +534,6 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     // Priority Badge
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -548,7 +551,6 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                                         ),
                                       ),
                                     ),
-                                    const Spacer(),
                                     Chip(
                                       label: Text(_complaint!.categoryName.toUpperCase()),
                                       labelStyle: const TextStyle(fontSize: 10),
@@ -777,7 +779,9 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                                   children: [
                                     Icon(Icons.timeline, color: Colors.indigo),
                                     SizedBox(width: 8),
-                                    Text('Lifecycle Audit Trail', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                    Expanded(
+                                      child: Text('Lifecycle Audit Trail', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 14),

@@ -15,7 +15,7 @@ The summary below comes from commands run on November 7. The database had been r
 | Backend and database tests | `python -m pytest` | **132 passed, 0 failed** |
 | Live end-to-end against the running API | `python tests\e2e_live.py` | **All checks passed** |
 | Flutter static analysis | `flutter analyze` | **No issues** |
-| Flutter widget and unit tests | `flutter test` | **30 passed, 0 failed** |
+| Flutter widget and unit tests | `flutter test` | **47 passed, 0 failed** |
 | NLP evaluation | `python backend\nlp\evaluate.py` | See section 4. **Priority on the hold-out is still 63.3%** |
 | Android APK | `flutter build apk --debug` | **Built: 155.2 MB** |
 | Main flows on an Android emulator | Driven with adb and uiautomator | **Passed after fixes; see section 9** |
@@ -66,7 +66,7 @@ Each finding was first reproduced against the running system, then fixed, then c
 | Gap | No complaints-per-room analytics; average resolution time not shown in the app | Added the view, endpoint and dashboard sections |
 | Gap | Escalation went to the first authority, with no link to location | `building.authority_id`, falling back to any authority, then admin |
 | Data | Seed wrote every status change twice (145 duplicates) and overwrote `closed_at` with the seed time, so resolution times were wrong | Seed now stamps the trigger's row, sets `closed_at` afterwards, and uses a fixed random seed: 0 duplicates, realistic averages (37.6 to 46 hours) |
-| Data | Seeded open complaints were up to 15 days old, so the event kept escalating them (up to level 6) and flooded notifications | Open complaints are now 1 to 6 hours old, with only #64, #65 and #66 deliberately overdue; see section 8 |
+| Data | Seeded open complaints were up to 15 days old, so the event kept escalating them (up to level 6) and flooded notifications | Open complaints are now 1 to 6 hours old, with only 3 high-priority complaints deliberately overdue; see section 8 |
 | Docs | Claimed endpoints that do not exist, Riverpod/dio/repository pattern, "logs all requests", BCNF/5NF, "no denormalization", 5 MB limit | Corrected. The app's priority dialog also showed the wrong escalation hours (72/48/24, actual 168/96/48) |
 
 **Checked and found sound:** all queries are parameterized (no SQL injection paths found); `alg=none` and empty-key tokens are rejected; path traversal returns 404; `app_user` cannot DROP, GRANT, DELETE complaints or read `mysql.user`; roles come from MySQL on each request; both benchmark files have no near-copies in the training data.
@@ -83,7 +83,7 @@ Each finding was first reproduced against the running system, then fixed, then c
 | `tests/test_nlp.py` | 23 | Models, category, safety rules and false alarms, keyword fallback, fuzzy matching |
 | `tests/test_notifications.py` | 19 | Push on assignment, status change, feedback and escalation; failures contained; dead tokens; device token endpoints |
 | **Total** | **132** | |
-| `mobile/test/` | 30 | All main screens, server URL handling, failed login behaviour, expired session, unreachable server, photo resizing, status dialog with a completion photo |
+| `mobile/test/` | 47 | All main screens, server URL handling, failed login behaviour, expired session, unreachable server, photo resizing, status dialog with a completion photo, every screen at phone width |
 
 A test passing does not mean a feature was checked on a device. The Flutter tests use a mocked HTTP client, and push tests use a mocked Firebase client.
 
@@ -282,7 +282,7 @@ Note the audit trail: the assignment is attributed to user 2 (the authority) and
 No issues found!
 
 > flutter test
-00:05 +30: All tests passed!
+00:06 +47: All tests passed!
 
 > flutter build apk --debug
 √ Built build\app\outputs\flutter-apk\app-debug.apk
@@ -299,13 +299,15 @@ No issues found!
 | `app_user` | Denied: UPDATE on complaint, assignment, feedback, escalation_log; `users.role_id`, `users.password_hash`; INSERT on status_history, assignment, feedback, escalation_log; DELETE on complaint, users; DROP; `mysql.user`. Allowed: the five procedures |
 | Host | `app_user`, `migration_admin` and `readonly_user` exist on `localhost` only |
 | Secrets | `.env` is gitignored, as are `backups/`, `firebase_credentials.json` and `google-services.json` |
-| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 69 rows with filesort without the indexes; about 6 rows with no filesort with `idx_complaint_status_priority_created` |
+| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 66 rows with filesort without the indexes; about 6 rows with no filesort with `idx_complaint_status_priority_created` |
 
 `security.sql` and `.env.example` contain a default `app_user` password. That is acceptable for a local demo but must be changed for anything else.
 
 ---
 
 ## 8. Escalation Flood Check (November 7, 2026)
+
+**IDs in sections 8 and 9 are from before the lab layout change in section 10.** The overdue complaints are now #62, #63 and #64, and the next new complaint is #67. The escalation event was not re-watched after that change, but a fresh reset again shows exactly 3 overdue complaints.
 
 After `.\reset_demo.ps1` with the changed seed, the real event was watched at its normal 30-minute schedule, with nothing speeding it up. The seed had 68 complaints, no timestamps in the future, and exactly 3 overdue (#64, #65, #66: high, 72 hours, limit 48). Open complaints were 1 to 5.5 hours old, resolved 3 to 9 days and closed 10 to 76 days.
 
@@ -352,3 +354,25 @@ The debug APK was installed on the `Medium_Phone_API_37.0` emulator (Android API
 **Not covered:** denying the camera permission; reopening on the emulator (`tests/e2e_live.py` covers it through the API); loss of connection while logged in, which is covered only by the Flutter tests. The emulator process itself crashed once (`qemu-system-x86_64.exe`, not the app) with software rendering, and ran normally afterwards with `-gpu auto`.
 
 **Manifest review:** `INTERNET` and `usesCleartextTraffic` are present, so the local HTTP API works. `CAMERA` is requested at runtime. Gallery photos use the Android photo picker, which needs no storage permission on Android 13+, so `READ_EXTERNAL_STORAGE` has no effect there. It is harmless and was left as is.
+
+---
+
+## 10. Laboratory Building Layout Change (November 7, 2026)
+
+The seed now follows the college's lab table: L1 to L4 on the ground floor, L5 to L10 on the first, and L11 to L14 plus PG labs L15 and L16 on the second, with a washroom on each floor. The table gives no subjects, so the subject names are placeholders kept from the earlier seed, in order. Two extra labs changed the fixed random sequence, so a reset now gives 66 complaints (was 68), 72 rooms and 1453 assets.
+
+Results after the change: `pytest` **132 passed**; `tests/e2e_live.py` **all checks passed**; NLP hold-out unchanged (category 93.3%, priority 63.3%, room 100%, asset 93.3%). No timestamps are in the future. The Flutter app needed no change for this, because it loads rooms from the API.
+
+---
+
+## 11. Overflow on a Physical Phone (November 7, 2026)
+
+The first screenshots from a real phone showed the app running against the API, with "RIGHT OVERFLOWED" stripes on complaint cards and in the room dropdown. These were reported by the project team from their phone; the team has not yet confirmed the full flows on it.
+
+**Cause:** rows and dropdowns assumed their contents would fit: complaint card tags with an "ESCALATED" badge, and long room names such as `Classroom Building Floor 0 Staircase (C0ST)`.
+
+**Fix:** tags now wrap onto a second line, and section titles can wrap. The new complaint form's dropdowns use the field's full width and grow to two lines for long names. On complaint cards the staff name has its own line, because it was squeezing the room name out of view. The first version of the dropdown fix removed the stripes but clipped the name to one line; the emulator check caught that, and it was fixed too.
+
+**Tests:** `mobile/test/narrow_screens_test.dart` opens every screen at 360 pixels wide with long data, as all 5 roles for home and complaint detail. 12 of its 16 layout tests failed before the fix. A further test checks that the room field grows, and it was confirmed to fail with that fix turned off. All pass now. They do not open dialogs or dropdown menus.
+
+**Seen on the emulator** at 360 dp wide with text size 1.3x: complaint cards, complaint detail, the room field with the long name selected and the open room menu, with no overflow in the logs. The fixed APK has not yet been checked on the physical phone.

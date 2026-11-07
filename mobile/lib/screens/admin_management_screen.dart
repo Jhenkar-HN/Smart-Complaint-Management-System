@@ -304,6 +304,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> with Sing
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: selectedRoomId,
                   decoration: const InputDecoration(labelText: 'Room'),
                   items: rooms.take(40).map((r) {

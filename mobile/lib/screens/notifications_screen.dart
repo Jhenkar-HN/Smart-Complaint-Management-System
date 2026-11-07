@@ -182,13 +182,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         ),
                                         const SizedBox(height: 6),
                                         Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              notif.createdAt.isNotEmpty
-                                                  ? notif.createdAt.split('T').first
-                                                  : '',
-                                              style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                                            Expanded(
+                                              child: Text(
+                                                notif.createdAt.isNotEmpty
+                                                    ? notif.createdAt.split('T').first
+                                                    : '',
+                                                style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                                              ),
                                             ),
                                             if (notif.complaintId != null)
                                               Text(
