@@ -139,7 +139,8 @@ SELECT c.complaint_id, c.priority, c.status, c.escalation_level,
 FROM complaint c JOIN escalation_policy ep ON c.priority = ep.priority
 WHERE c.status NOT IN ('resolved', 'closed')
   AND TIMESTAMPDIFF(HOUR, c.created_at, NOW()) > ep.max_hours * (c.escalation_level + 1);
--- 11 overdue complaints on a fresh reset, including #64 (high, 72 hours, limit 48)
+-- 3 overdue complaints on a fresh reset: #64, #65 and #66 (high, 72 hours, limit 48)
+-- Empty once the event has run, because their limit is then 96 hours
 
 CALL run_escalation_check();
 
@@ -147,9 +148,9 @@ SELECT el.complaint_id, el.level, u.name AS escalated_to
 FROM escalation_log el JOIN users u ON el.escalated_to = u.user_id;
 SELECT complaint_id, escalation_level FROM complaint WHERE complaint_id = 64;  -- level 1
 ```
-**Run the CALL only once.** Each call moves a complaint up one level if it is past the next limit, and some seeded complaints are very old, so a second call adds more rows. That's correct behaviour (see Q19), but it can look like a bug if you aren't expecting it. If the 30-minute event has already fired, these rows will already exist, so simply show them.
+Run the `escalation_log` query either way. **The event runs every 30 minutes, so if you reset 30 minutes before the demo it has probably already escalated these three.** The overdue query is then empty and the CALL adds nothing, so simply show the three `escalation_log` rows. Calling it again changes nothing, which is correct: their next limit is 96 hours (see Q19).
 
-Person A then logs in as the HOD and opens the **Notifications** bell. The API checks for new escalations every 60 seconds, so give it up to a minute.
+Person A then logs in as the HOD and opens the **Notifications** bell, which shows one Level 1 notification each for #64, #65 and #66. The API checks for new escalations every 60 seconds, so give it up to a minute.
 
 ### 9:00 Analytics and indexes (45 seconds)
 Person A, as HOD: tap the **Analytics & Reports** icon. Scroll through complaints by building and room, average resolution time, staff workload, recurring faults and the escalated count.
@@ -163,7 +164,7 @@ WHERE status = 'assigned' AND priority = 'high' ORDER BY created_at;
 
 EXPLAIN SELECT * FROM complaint
 WHERE status = 'assigned' AND priority = 'high' ORDER BY created_at;
--- type ref, key idx_complaint_status_priority_created, about 9 rows, no filesort
+-- type ref, key idx_complaint_status_priority_created, about 6 rows, no filesort
 ```
 
 ### 9:45 Close (15 seconds, Person A)
@@ -249,8 +250,10 @@ A complaint not yet resolved or closed escalates when `TIMESTAMPDIFF(HOUR, creat
 **Q18. Who does it escalate to?**
 The active authority named in `building.authority_id`. If that's empty or inactive, any active authority, then any admin. The schema has no department table, so "department authority" is modelled as the authority responsible for a building. The seed has one HOD. We tested a second authority in a test, but the demo data has only one.
 
-**Q19. Why did a second CALL escalate more complaints?**
-Each call raises a complaint by at most one level, then re-evaluates against the next limit. A complaint 360 hours old with a 96-hour limit reaches level 1, then level 2, then level 3 across three runs. With the event that takes up to 90 minutes. A complaint at 72 hours (limit 48, next limit 96) correctly stops at level 1.
+**Q19. Can one complaint escalate several times?**
+Yes. Each run raises a complaint by at most one level, then re-evaluates against the next limit. A complaint 360 hours old with a 96-hour limit reaches level 1, then level 2, then level 3 across three runs. With the event that takes up to 90 minutes. A complaint at 72 hours (limit 48, next limit 96) correctly stops at level 1.
+
+This is why we changed the seed. Open complaints used to be seeded up to 15 days old, so the event kept raising them, up to level 6, and flooded the HOD with notifications. Now open complaints are hours old, apart from three deliberately overdue ones.
 
 **Q20. How do notifications reach people when the event runs inside MySQL?**
 MySQL can't call FCM. The API has a background task that checks `escalation_log` every 60 seconds and creates a notification for any row not yet recorded in `notification_log`. Storing `escalation_id` there is what stops duplicates.
@@ -262,7 +265,7 @@ ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 5 SECOND;
 -- wait a few seconds, then check escalation_log and last_executed
 ALTER EVENT evt_escalation_check ON SCHEDULE EVERY 30 MINUTE;
 ```
-We tried this: with a 3-second interval it created 17 escalation rows within 8 seconds, and the API then created one notification for each. Note that `ALTER EVENT` restarts the schedule, which fires one more run immediately, so the count can rise once more just after you restore it. Our test saw 18 rows and 18 notifications. Run `.\reset_demo.ps1` afterwards to return to clean data.
+We tried this on the older seed, which had many overdue complaints: a 3-second interval produced 18 escalation rows and the API created exactly 18 notifications. Note that `ALTER EVENT` restarts the schedule, which fires one more run immediately. With the current seed, don't expect many rows: it stops at the three overdue complaints. We also watched the real 30-minute schedule on the current seed: the first run escalated #64, #65 and #66 and gave 3 notifications, and the run 30 minutes later added nothing. Run `.\reset_demo.ps1` afterwards to return to clean data.
 
 ### Transactions and indexes
 

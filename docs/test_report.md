@@ -64,6 +64,7 @@ Each finding was first reproduced against the running system, then fixed, then c
 | Gap | No complaints-per-room analytics; average resolution time not shown in the app | Added the view, endpoint and dashboard sections |
 | Gap | Escalation went to the first authority, with no link to location | `building.authority_id`, falling back to any authority, then admin |
 | Data | Seed wrote every status change twice (145 duplicates) and overwrote `closed_at` with the seed time, so resolution times were wrong | Seed now stamps the trigger's row, sets `closed_at` afterwards, and uses a fixed random seed: 0 duplicates, realistic averages (37.6 to 46 hours) |
+| Data | Seeded open complaints were up to 15 days old, so the event kept escalating them (up to level 6) and flooded notifications | Open complaints are now 1 to 6 hours old, with only #64, #65 and #66 deliberately overdue; see section 8 |
 | Docs | Claimed endpoints that do not exist, Riverpod/dio/repository pattern, "logs all requests", BCNF/5NF, "no denormalization", 5 MB limit | Corrected. The app's priority dialog also showed the wrong escalation hours (72/48/24, actual 168/96/48) |
 
 **Checked and found sound:** all queries are parameterized (no SQL injection paths found); `alg=none` and empty-key tokens are rejected; path traversal returns 404; `app_user` cannot DROP, GRANT, DELETE complaints or read `mysql.user`; roles come from MySQL on each request; both benchmark files have no near-copies in the training data.
@@ -296,6 +297,23 @@ No issues found!
 | `app_user` | Denied: UPDATE on complaint, assignment, feedback, escalation_log; `users.role_id`, `users.password_hash`; INSERT on status_history, assignment, feedback, escalation_log; DELETE on complaint, users; DROP; `mysql.user`. Allowed: the five procedures |
 | Host | `app_user`, `migration_admin` and `readonly_user` exist on `localhost` only |
 | Secrets | `.env` is gitignored, as are `backups/`, `firebase_credentials.json` and `google-services.json` |
-| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 69 rows with filesort without the indexes; about 9 rows with no filesort with `idx_complaint_status_priority_created` |
+| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 69 rows with filesort without the indexes; about 6 rows with no filesort with `idx_complaint_status_priority_created` |
 
 `security.sql` and `.env.example` contain a default `app_user` password. That is acceptable for a local demo but must be changed for anything else.
+
+---
+
+## 8. Escalation Flood Check (November 7, 2026)
+
+After `.\reset_demo.ps1` with the changed seed, the real event was watched at its normal 30-minute schedule, with nothing speeding it up. The seed had 68 complaints, no timestamps in the future, and exactly 3 overdue (#64, #65, #66: high, 72 hours, limit 48). Open complaints were 1 to 5.5 hours old, resolved 3 to 9 days and closed 10 to 76 days.
+
+| Time | Event | `escalation_log` rows | Highest level | Escalation notifications |
+|---|---|---:|---:|---:|
+| 19:24:00 | After the reset | 0 | 0 | 0 |
+| 19:34:28 | First firing | 3 | 1 | 0 |
+| 19:35:09 | API's 60-second poll | 3 | 1 | 3 |
+| 20:04:28 | Second firing, 30 minutes later | **3** | **1** | **3** |
+
+The final reading, 90 seconds after the second firing, was unchanged. The log holds one level 1 row each for #64, #65 and #66. Before this change, the same event took complaints as far as level 6.
+
+**What this does not show:** the three overdue complaints reach level 2 at 24 hours after a reset, and other high-priority complaints begin escalating at 48 hours. That is correct behaviour, and the reason to reset shortly before a demo.

@@ -89,6 +89,7 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 ```
 
 - **The seed is fixed**, so every reset gives the same 68 complaints with the same IDs, which the demo script relies on.
+- **Seeded dates are relative to the reset.** Resolved and closed complaints are historical. Open complaints are created 1 to 6 hours before the reset, except #64, #65 and #66, which are high priority and 72 hours old so that escalation has something to show. The event escalates those three to level 1 on its next run and then adds nothing until 24 hours after the reset, when they reach level 2. The other high-priority complaints start escalating 48 hours after the reset, so reset shortly before a demo.
 - **Backups** contain `mysql.sql` (`mysqldump --routines --triggers --events`), MongoDB data (`mongodump` if installed, otherwise a Python JSON export) and the photos. The `backups\` folder is gitignored because it holds password hashes.
 - **What has been tested:** reset, rebuild, and a full backup, reset and restore round trip, with identical table counts, complaint checksums, MongoDB documents and photos afterwards. The `mongod` Windows service branch of `start_all.ps1` and the `mongodump`/`mongorestore` branches have **not** been run, because neither is installed on the development laptop.
 

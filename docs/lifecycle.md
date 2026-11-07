@@ -202,6 +202,8 @@ closed → *                 -- Cannot exit terminal state
 
 ### Average Time in Each State (from seed data)
 
+These apply to the seeded resolved and closed complaints. Open complaints are seeded 1 to 6 hours old with status changes minutes apart, so the escalation event does not fire on them. The exceptions are #64, #65 and #66, which are 72 hours old on purpose.
+
 | State | Typical Duration | Measured In |
 |-------|------------------|-------------|
 | **registered** | 1-6 hours | Time until assigned |

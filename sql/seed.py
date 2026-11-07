@@ -31,6 +31,16 @@ DB_CONFIG = {
 # Demo passwords (all users: password123)
 DEMO_PASSWORD_HASH = bcrypt.hash('password123')
 
+# Open complaints are created this recently, so the escalation event leaves them alone.
+# The oldest possible lifecycle (4 steps of at most 15 minutes) still ends before NOW().
+RECENT_OPEN_MIN_MINUTES = 60
+RECENT_OPEN_MAX_MINUTES = 360
+
+# The only open complaints past their SLA, to show escalation. High priority: level 1 after
+# 48 hours and level 2 after 96, so at 72 hours they stop at level 1 until 24 hours after a reset.
+OVERDUE_DEMO_COUNT = 3
+OVERDUE_DEMO_AGE_HOURS = 72
+
 def get_connection():
     try:
         return mysql.connector.connect(**DB_CONFIG)
@@ -67,6 +77,12 @@ def stamp_history(cursor, complaint_id, changed_by, changed_at, remarks):
            WHERE complaint_id = %s ORDER BY history_id DESC LIMIT 1""",
         (changed_by, changed_at, remarks, complaint_id)
     )
+
+def lifecycle_gap(is_recent, min_hours, max_hours):
+    """Time until a complaint's next status change: minutes if recent, so it never lands in the future."""
+    if is_recent:
+        return timedelta(minutes=random.randint(5, 15))
+    return timedelta(hours=random.randint(min_hours, max_hours))
 
 def seed_buildings_floors_rooms(cursor):
     """Seed buildings, floors, and rooms"""
@@ -358,7 +374,7 @@ def seed_assets(cursor):
     print(f"Created {assets_inserted} assets.")
 
 def seed_complaints(cursor, users, roles):
-    """Seed realistic historical complaints with full lifecycle"""
+    """Seed complaints: resolved and closed are historical, open ones are recent except a few overdue"""
     print("Seeding complaints...")
 
     # Get relevant IDs
@@ -441,8 +457,10 @@ def seed_complaints(cursor, users, roles):
         *[('registered', False, False) for _ in range(5)],
         # 5 reopened (feedback rejected)
         *[('reopened', True, False) for _ in range(5)],
-        # 5 old high-priority (for escalation demo)
-        *[('assigned', False, False, True) for _ in range(5)],
+        # Overdue high-priority (the escalation demo), first IDs after the reopened ones
+        *[('assigned', False, False, True) for _ in range(OVERDUE_DEMO_COUNT)],
+        # Ordinary assigned, keeping the total at 60 so the IDs in the demo script stay valid
+        *[('assigned', False, False) for _ in range(5 - OVERDUE_DEMO_COUNT)],
     ]
 
     base_time = datetime.now()
@@ -451,7 +469,8 @@ def seed_complaints(cursor, users, roles):
         target_status = state_info[0]
         has_feedback = state_info[1]
         is_closed = state_info[2]
-        is_old_high_priority = len(state_info) > 3 and state_info[3]
+        is_overdue_demo = len(state_info) > 3 and state_info[3]
+        is_recent_open = target_status not in ('resolved', 'closed') and not is_overdue_demo
 
         # Select reporter (students or faculty)
         reporter_id = random.choice(student_ids + faculty_ids)
@@ -480,10 +499,9 @@ def seed_complaints(cursor, users, roles):
             description = f"{asset_name}: {description}"
 
         # Priority distribution
-        if is_old_high_priority:
+        if is_overdue_demo:
             priority = 'high'
-            # Created 72 hours ago (beyond escalation threshold)
-            created_at = base_time - timedelta(hours=72)
+            created_at = base_time - timedelta(hours=OVERDUE_DEMO_AGE_HOURS)
         else:
             priority = random.choices(['low', 'medium', 'high'], weights=[0.3, 0.5, 0.2])[0]
             # Vary creation time based on status
@@ -491,14 +509,9 @@ def seed_complaints(cursor, users, roles):
                 created_at = base_time - timedelta(days=random.randint(10, 60))
             elif target_status == 'resolved':
                 created_at = base_time - timedelta(days=random.randint(2, 10))
-            elif target_status == 'in_progress':
-                created_at = base_time - timedelta(days=random.randint(1, 5))
-            elif target_status == 'assigned':
-                created_at = base_time - timedelta(hours=random.randint(6, 48))
-            elif target_status == 'reopened':
-                created_at = base_time - timedelta(days=random.randint(5, 15))
-            else:  # registered
-                created_at = base_time - timedelta(hours=random.randint(1, 12))
+            else:  # still open: must not be past its SLA, or the event escalates it
+                created_at = base_time - timedelta(
+                    minutes=random.randint(RECENT_OPEN_MIN_MINUTES, RECENT_OPEN_MAX_MINUTES))
 
         # Manually insert with triggers disabled temporarily would be complex
         # Instead, use a different approach: insert as registered, then update
@@ -516,7 +529,7 @@ def seed_complaints(cursor, users, roles):
         if target_status != 'registered':
             # Assign to staff
             staff_id = random.choice(staff_ids)
-            assigned_at = created_at + timedelta(hours=random.randint(1, 6))
+            assigned_at = created_at + lifecycle_gap(is_recent_open, 1, 6)
             cursor.execute(
                 """INSERT INTO assignment (complaint_id, staff_id, assigned_by, assigned_at, remarks, is_active)
                    VALUES (%s, %s, %s, %s, %s, %s)""",
@@ -531,7 +544,7 @@ def seed_complaints(cursor, users, roles):
 
         if target_status in ('in_progress', 'resolved', 'closed', 'reopened'):
             # Move to in_progress
-            in_progress_at = assigned_at + timedelta(hours=random.randint(2, 12))
+            in_progress_at = assigned_at + lifecycle_gap(is_recent_open, 2, 12)
             cursor.execute(
                 "UPDATE complaint SET status = 'in_progress', updated_at = %s WHERE complaint_id = %s",
                 (in_progress_at, complaint_id)
@@ -540,7 +553,7 @@ def seed_complaints(cursor, users, roles):
 
         if target_status in ('resolved', 'closed', 'reopened'):
             # Move to resolved
-            resolved_at = in_progress_at + timedelta(hours=random.randint(4, 48))
+            resolved_at = in_progress_at + lifecycle_gap(is_recent_open, 4, 48)
             cursor.execute(
                 "UPDATE complaint SET status = 'resolved', updated_at = %s WHERE complaint_id = %s",
                 (resolved_at, complaint_id)
@@ -549,7 +562,7 @@ def seed_complaints(cursor, users, roles):
 
         if has_feedback:
             # Add feedback
-            feedback_at = resolved_at + timedelta(hours=random.randint(1, 24))
+            feedback_at = resolved_at + lifecycle_gap(is_recent_open, 1, 24)
             rating = random.randint(3, 5) if is_closed else random.randint(1, 3)
             comment = "Issue resolved satisfactorily" if is_closed else "Issue not fully resolved"
 
