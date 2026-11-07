@@ -1,10 +1,10 @@
 # Test & Verification Report
 
 **Smart Campus Resource & Complaint Management System**
-**Date**: November 6, 2026
+**Date**: November 7, 2026 (updates the November 6 report)
 **Environment**: Windows 11, PowerShell 5.1, Python 3.13.14, MySQL Server 8.4.9, MongoDB Community 9.0.4, Flutter 3.47.9 (Dart 3.13.7)
 
-Every result below comes from commands run on this date, from a freshly reset database unless noted.
+The summary below comes from commands run on November 7. The database had been reset that day, and the emulator run in section 9 had added one complaint before the tests ran. Details not re-measured are from the November 6 run on a freshly reset database.
 
 ---
 
@@ -15,16 +15,18 @@ Every result below comes from commands run on this date, from a freshly reset da
 | Backend and database tests | `python -m pytest` | **132 passed, 0 failed** |
 | Live end-to-end against the running API | `python tests\e2e_live.py` | **All checks passed** |
 | Flutter static analysis | `flutter analyze` | **No issues** |
-| Flutter widget and unit tests | `flutter test` | **23 passed, 0 failed** |
+| Flutter widget and unit tests | `flutter test` | **30 passed, 0 failed** |
 | NLP evaluation | `python backend\nlp\evaluate.py` | See section 4. **Priority on the hold-out is still 63.3%** |
-| Android APK | `flutter build apk --debug` | **Not built: `No Android SDK found`** |
+| Android APK | `flutter build apk --debug` | **Built: 155.2 MB** |
+| Main flows on an Android emulator | Driven with adb and uiautomator | **Passed after fixes; see section 9** |
 | Real push to a phone | n/a | **Not tested: needs a Firebase project** |
-| Run on a physical phone | n/a | **Not tested: needs the APK** |
+| Run on a physical phone | n/a | **Not confirmed by this report** |
 
 ### What could not be verified
-- **Android build.** The Android SDK is not installed. The Gradle files, including the conditional Google Services plugin, have never been executed. The plugin version was confirmed to exist on Google's Maven repository, and the Dart code with the Firebase packages compiles for web.
+- **Physical phone.** The emulator shows the APK works on Android 37, but not on a real device, its camera, or other Android versions.
 - **Real FCM delivery.** Tested only with a mocked Firebase client. That proves the correct calls are made and that failures are contained. It does not prove a phone receives a push.
-- **Phone networking.** The API was reached through the laptop's Wi-Fi IP, but from the same laptop, so the Windows Firewall rule and the Wi-Fi network itself were not exercised.
+- **Phone networking.** The API answers on the laptop's Wi-Fi IP, but only from the same laptop. The emulator reaches the laptop through `10.0.2.2`, so the Wi-Fi network and firewall path were not exercised. There is no port 8000 firewall rule; an existing allow rule for this Python build covers Private and Public networks and may be enough. `firewall_open_8000.ps1` has not been run, because that needs Administrator.
+- **Full setup from a fresh clone.** A clone was checked for the files setup needs and for the absence of secrets, but the steps were not run from it on another machine.
 - **`mongod` Windows service branch** of `start_all.ps1`/`stop_all.ps1`, and **`mongodump`/`mongorestore`** branches of the backup scripts. Neither is installed here, so the code has not been run. The fallback paths were tested.
 - **Docker option.** Not run. As written, `app_user` is restricted to `localhost`, so an API outside the container would be refused.
 - **`docs/er_diagram.png`.** Not generated: no Mermaid renderer is installed here. `docs/er_diagram.md` gives the steps.
@@ -81,7 +83,7 @@ Each finding was first reproduced against the running system, then fixed, then c
 | `tests/test_nlp.py` | 23 | Models, category, safety rules and false alarms, keyword fallback, fuzzy matching |
 | `tests/test_notifications.py` | 19 | Push on assignment, status change, feedback and escalation; failures contained; dead tokens; device token endpoints |
 | **Total** | **132** | |
-| `mobile/test/` | 23 | All main screens, server URL handling, failed login behaviour, expired session |
+| `mobile/test/` | 30 | All main screens, server URL handling, failed login behaviour, expired session, unreachable server, photo resizing, status dialog with a completion photo |
 
 A test passing does not mean a feature was checked on a device. The Flutter tests use a mocked HTTP client, and push tests use a mocked Firebase client.
 
@@ -164,7 +166,7 @@ The hold-out category score being higher than the held-out split is not evidence
 
 ## 5. Live End-to-End Output (`tests/e2e_live.py`)
 
-Against the running API with MySQL and MongoDB. IDs are looked up at runtime, so this works after a reseed.
+Against the running API with MySQL and MongoDB. IDs are looked up at runtime, so this works after a reseed. This transcript is from November 6. The November 7 run also passed every check; it differed in IDs (#113 and #114) and in the staff notification count (32).
 
 ```text
 ﻿======================================================================
@@ -280,10 +282,10 @@ Note the audit trail: the assignment is attributed to user 2 (the authority) and
 No issues found!
 
 > flutter test
-00:03 +23: All tests passed!
+00:05 +30: All tests passed!
 
 > flutter build apk --debug
-[!] No Android SDK found. Try setting the ANDROID_HOME environment variable.
+√ Built build\app\outputs\flutter-apk\app-debug.apk
 ```
 
 ---
@@ -317,3 +319,36 @@ After `.\reset_demo.ps1` with the changed seed, the real event was watched at it
 The final reading, 90 seconds after the second firing, was unchanged. The log holds one level 1 row each for #64, #65 and #66. Before this change, the same event took complaints as far as level 6.
 
 **What this does not show:** the three overdue complaints reach level 2 at 24 hours after a reset, and other high-priority complaints begin escalating at 48 hours. That is correct behaviour, and the reason to reset shortly before a demo.
+
+---
+
+## 9. Android Emulator Run (November 7, 2026)
+
+The debug APK was installed on the `Medium_Phone_API_37.0` emulator (Android API 37, WHPX acceleration) and driven with adb and uiautomator against the live API at `http://10.0.2.2:8000`. The checks were manual, not an automated suite.
+
+| Flow | Result |
+|---|---|
+| Server URL: dead IP, then the real one | Clear error for the dead IP; "Connected" for the real one; saved |
+| Login with a dead server URL | "Cannot reach the server" message; login screen stays usable |
+| Login as student, authority, staff, faculty and admin | All five reach the correct home screen |
+| AI Detect | electrical, high, Classroom 101 |
+| Complaint with a gallery photo | A 10.3 MB, 4000x3000 photo arrived as 988 KB, 1600x1200; complaint #69 |
+| Protected photo display | Shown on the detail screen with the token |
+| Camera | Permission prompt appeared; a photo from the virtual camera returned to the form. It was not submitted |
+| Assign, in progress, resolved with completion photo, accept with feedback | #69 reached `closed`, and the audit trail named each actor |
+| Notifications | HOD saw exactly the 3 escalations; student saw each status change |
+| Analytics | Dashboard figures shown as HOD |
+
+**Bugs this found, all fixed with regression tests in `mobile/test/`** (`offline_test.dart` and `screens_test.dart`). The tests failed before each fix, apart from the time limit and resize checks, which were written with their fixes.
+
+| Bug | Fix |
+|---|---|
+| Picking a completion photo blanked the whole status dialog, leaving staff stuck | Removed the preview's infinite width, which `AlertDialog` cannot measure |
+| Unreachable server: endless spinner on the detail screen, stuck Submit button, and no message on assign, status, priority or feedback | These calls now return a failure the screens already show |
+| Most requests had no time limit | `TimeoutClient` gives every request 30 seconds |
+| A failed photo upload still reported success | The message now says the photo could not be uploaded |
+| Completion photos were not resized, so a large one could exceed the 10 MB limit | Both pickers share `pickComplaintPhoto` (1600 px, quality 85) |
+
+**Not covered:** denying the camera permission; reopening on the emulator (`tests/e2e_live.py` covers it through the API); loss of connection while logged in, which is covered only by the Flutter tests. The emulator process itself crashed once (`qemu-system-x86_64.exe`, not the app) with software rendering, and ran normally afterwards with `-gpu auto`.
+
+**Manifest review:** `INTERNET` and `usesCleartextTraffic` are present, so the local HTTP API works. `CAMERA` is requested at runtime. Gallery photos use the Android photo picker, which needs no storage permission on Android 13+, so `READ_EXTERNAL_STORAGE` has no effect there. It is harmless and was left as is.

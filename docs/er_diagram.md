@@ -4,7 +4,7 @@
 
 ### Exporting This Diagram to an Image
 
-`docs/er_diagram.png` is not in the repository: no Mermaid renderer is installed on the development machine. To create it, use either option:
+`docs/er_diagram.png` is not in the repository: no Mermaid renderer is installed on the development machine. The diagram below was compared with the live database on November 7, 2026, and it matches all 16 tables, their columns and all 22 foreign keys. To create the image, use either option:
 
 **Option 1, in the browser (no install):** open https://mermaid.live, paste the code block below (without the ```` ```mermaid ```` fence lines), then use **Actions > PNG** or **SVG**. Save the file as `docs/er_diagram.png`.
 

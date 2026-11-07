@@ -7,7 +7,7 @@
 
 param([switch]$Remove)
 
-$RuleName = "Smart Campus API (TCP 8000)"
+$RuleName = "Smart Campus API 8000"
 
 $identity = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

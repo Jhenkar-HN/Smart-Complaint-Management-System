@@ -5,14 +5,14 @@
 
 A mobile-first complaint management system for campus facilities with a database-centred design: MySQL in 3NF with triggers, procedures and a scheduled event, MongoDB for logs and metadata, and NLP suggestions.
 
-## ✅ Current Status (November 6, 2026)
+## ✅ Current Status (November 7, 2026)
 
 | Passing | Not yet verified |
 |---|---|
-| 132 backend and database tests | **Android APK**: needs the Android SDK (see *Android SDK Setup*) |
+| 132 backend and database tests | **Running on a physical phone** |
 | Live end-to-end suite against the running API | **Real push notifications**: needs a Firebase project (see *Turning on real FCM*) |
-| `flutter analyze` and 23 Flutter tests | **Running on a physical phone** |
-| Web build run against the live API | `mongod` service and `mongodump` script branches; Docker option |
+| `flutter analyze` and 30 Flutter tests | `mongod` service and `mongodump` script branches; Docker option |
+| Debug APK built and driven on an Android emulator (API 37) | Full setup from a fresh clone on another machine |
 
 **NLP priority accuracy on the independent hold-out is 63.3%**, and adding a classifier did not raise it. Full results: [`docs/test_report.md`](docs/test_report.md).
 
@@ -98,7 +98,7 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 **The day before**
 - [ ] Run `.\backup.ps1` and copy the newest `backups\` folder to a USB drive.
 - [ ] Install the APK on the phone and complete one full complaint on it, end to end.
-- [ ] Run the firewall command (see *Running on a Physical Phone*) and open `http://<laptop-ip>:8000/health` in the phone's browser.
+- [ ] Follow *Running on a Physical Phone* and open `http://<laptop-ip>:8000/health` in the phone's browser.
 - [ ] Find out whether the venue's Wi-Fi lets devices reach each other. If not, or if you are unsure, plan to use a phone hotspot.
 - [ ] Practise the script in `docs/viva_prep.md` once, timed.
 - [ ] Prepare a fallback: `flutter run -d chrome` from `mobile\` shows the same app in a browser if the phone fails.
@@ -130,6 +130,30 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 - MongoDB 6.0+
 - Flutter SDK 3.0+ (for mobile app)
 - Git
+
+### From a Fresh Clone (Windows)
+
+1. Install MySQL 8 and MongoDB, and make sure both are running (details in *Option 2* below).
+2. Create the settings file, then edit `.env` to set `MYSQL_ROOT_PASSWORD` and a real `SECRET_KEY`:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+3. Create the Python environment:
+   ```powershell
+   python -m venv backend\venv
+   backend\venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+   ```
+4. Create and seed the database, and train the NLP models (the model files are not in git):
+   ```powershell
+   .\reset_demo.ps1 -Rebuild -SkipBackup
+   backend\venv\Scripts\python.exe backend\nlp\train.py
+   ```
+5. Start everything. `start_all.ps1` has paths for the development laptop's MongoDB at the top of the script; edit those if MongoDB is not installed as a service.
+   ```powershell
+   .\start_all.ps1
+   ```
+
+These steps follow the scripts, and `-Rebuild` has been run on the development laptop, but the whole sequence has not been run from a new clone on another machine.
 
 ### Option 1: One-Click PowerShell (Recommended on Windows)
 Simply execute `.\start_all.ps1`. When finished testing, run `.\stop_all.ps1`.
@@ -279,9 +303,9 @@ flutter run -d android
 
 #### Android SDK Setup & Building the APK
 
-**Status:** the APK has **not** been built on the development machine, because `flutter doctor` reports `Unable to locate Android SDK`. The Gradle configuration, the Firebase plugins and running on a phone are therefore unverified. The Dart code compiles, the Flutter tests pass, and the app has been run as a web build against the live API.
+**Status:** the debug APK builds on the development machine (about 155 MB) and has been driven through the main flows on an Android emulator (API 37). See section 9 of `docs/test_report.md`. It has not yet been confirmed on a physical phone.
 
-To build it:
+To build it on another machine:
 
 1. Install **Android Studio** from https://developer.android.com/studio. On first launch, choose the *Standard* setup, which installs the Android SDK, Platform Tools and an emulator.
 2. In Android Studio, open **More Actions > SDK Manager > SDK Tools**, tick **Android SDK Command-line Tools (latest)**, and click **Apply**.
@@ -307,11 +331,11 @@ If the build fails:
 #### Running on a Physical Phone (Same Wi-Fi)
 
 1. **Find the laptop's Wi-Fi IP.** `start_all.ps1` prints it, or run `ipconfig` and use the IPv4 address under *Wireless LAN adapter Wi-Fi*. Ignore virtual adapters such as VirtualBox (`192.168.56.x`).
-2. **Allow port 8000 through Windows Firewall, once.** Run this in PowerShell **as Administrator**:
+2. **Allow port 8000 through Windows Firewall, if needed.** Windows may already allow it: on the development laptop an allow rule for this Python build covers Private and Public networks, but that rule stops matching when Python updates. If the check in step 3 fails, run this script once. It asks for Administrator rights:
    ```powershell
-   New-NetFirewallRule -DisplayName "Smart Campus API 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+   .\firewall_open_8000.ps1
    ```
-   Then set the Wi-Fi network to **Private** in Windows Settings > Network & internet > Wi-Fi > your network. On a network that must stay Public, use `-Profile Any` and remove the rule afterwards.
+   Its rule covers **Private** networks only, so also set the Wi-Fi network to **Private** in Windows Settings > Network & internet > Wi-Fi > your network. The script warns you if a network is marked Public.
 3. **Check from the phone's browser** that `http://<laptop-ip>:8000/health` shows `"status":"healthy"`. If this fails, the app will fail too, so fix this first.
 4. **Install the APK.** Copy `app-debug.apk` to the phone and open it (allow installing from this source), or connect by USB and run `flutter install`.
 5. **Set the server in the app.** On the login screen tap the gear icon (top right), enter the laptop's IP (for example `192.168.1.5`; `http://` and port `8000` are added for you), tap **Test**, then **Save**. The setting is remembered.
@@ -320,7 +344,7 @@ The API listens on `0.0.0.0:8000`, so it accepts connections from the local netw
 
 Removing the firewall rule later:
 ```powershell
-Remove-NetFirewallRule -DisplayName "Smart Campus API 8000"
+.\firewall_open_8000.ps1 -Remove
 ```
 
 ---
