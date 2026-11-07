@@ -8,6 +8,7 @@ import '../models/analytics.dart';
 import '../models/complaint.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../services/photo_service.dart';
 
 class ComplaintDetailScreen extends StatefulWidget {
   final int complaintId;
@@ -289,15 +290,15 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                 if (completionPhotoBytes != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(completionPhotoBytes!, height: 100, width: double.infinity, fit: BoxFit.cover),
+                    // No infinite width here: AlertDialog measures its content, and that blanked the dialog
+                    child: Image.memory(completionPhotoBytes!, height: 100, fit: BoxFit.contain),
                   ),
                 ] else ...[
                   OutlinedButton.icon(
                     icon: const Icon(Icons.camera_alt),
                     label: const Text('Attach Completion Photo'),
                     onPressed: () async {
-                      final picker = ImagePicker();
-                      final picked = await picker.pickImage(source: ImageSource.gallery);
+                      final picked = await pickComplaintPhoto(complaintPhotoPicker, ImageSource.gallery);
                       if (picked != null) {
                         final bytes = await picked.readAsBytes();
                         setDialogState(() {
@@ -321,8 +322,9 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                   newStatus,
                   remarks: remarksController.text.trim(),
                 );
+                var photoFailed = false;
                 if (ok && completionPhotoBytes != null && completionPhotoName != null) {
-                  await ApiService.uploadPhoto(
+                  photoFailed = !await ApiService.uploadPhoto(
                     complaintId: widget.complaintId,
                     bytes: completionPhotoBytes!,
                     filename: completionPhotoName!,
@@ -331,7 +333,13 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                 }
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(ok ? 'Status updated to $newStatus' : 'Update failed')),
+                    SnackBar(
+                      content: Text(!ok
+                          ? 'Update failed'
+                          : photoFailed
+                              ? 'Status updated to $newStatus, but the photo could not be uploaded.'
+                              : 'Status updated to $newStatus'),
+                    ),
                   );
                   _loadDetails();
                 }

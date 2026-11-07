@@ -12,11 +12,25 @@ import '../models/nlp_result.dart';
 import '../models/notification_item.dart';
 import 'storage_service.dart';
 
+/// Gives every request a time limit, so an unreachable server fails instead of hanging.
+class TimeoutClient extends http.BaseClient {
+  TimeoutClient(this._inner, {this.timeout = const Duration(seconds: 30)});
+
+  final http.Client _inner;
+  final Duration timeout;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => _inner.send(request).timeout(timeout);
+}
+
 class ApiService {
-  static http.Client client = http.Client();
+  static http.Client client = TimeoutClient(http.Client());
 
   // A wrong IP address on a phone otherwise hangs for about a minute before failing
   static const _connectTimeout = Duration(seconds: 8);
+
+  static String get _unreachableMessage =>
+      'Cannot reach the server at ${ApiConfig.baseUrl}. Check the server URL and your Wi-Fi.';
 
   static Future<Map<String, String>> _headers({bool needsAuth = true}) async {
     final headers = <String, String>{
@@ -176,30 +190,42 @@ class ApiService {
 
   static Future<List<Floor>> getFloors(int buildingId) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/campus/buildings/$buildingId/floors');
-    final response = await client.get(url, headers: await _headers());
-    if (response.statusCode == 200) {
-      final list = jsonDecode(response.body) as List;
-      return list.map((e) => Floor.fromJson(e)).toList();
+    try {
+      final response = await client.get(url, headers: await _headers());
+      if (response.statusCode == 200) {
+        final list = jsonDecode(response.body) as List;
+        return list.map((e) => Floor.fromJson(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('getFloors error: $e');
     }
     return [];
   }
 
   static Future<List<Room>> getRooms(int floorId) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/campus/floors/$floorId/rooms');
-    final response = await client.get(url, headers: await _headers());
-    if (response.statusCode == 200) {
-      final list = jsonDecode(response.body) as List;
-      return list.map((e) => Room.fromJson(e)).toList();
+    try {
+      final response = await client.get(url, headers: await _headers());
+      if (response.statusCode == 200) {
+        final list = jsonDecode(response.body) as List;
+        return list.map((e) => Room.fromJson(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('getRooms error: $e');
     }
     return [];
   }
 
   static Future<List<Asset>> getAssets(int roomId) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/campus/rooms/$roomId/assets');
-    final response = await client.get(url, headers: await _headers());
-    if (response.statusCode == 200) {
-      final list = jsonDecode(response.body) as List;
-      return list.map((e) => Asset.fromJson(e)).toList();
+    try {
+      final response = await client.get(url, headers: await _headers());
+      if (response.statusCode == 200) {
+        final list = jsonDecode(response.body) as List;
+        return list.map((e) => Asset.fromJson(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('getAssets error: $e');
     }
     return [];
   }
@@ -233,21 +259,25 @@ class ApiService {
 
   static Future<Map<String, dynamic>?> getComplaintDetail(int complaintId) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/complaints/$complaintId');
-    final response = await client.get(url, headers: await _headers());
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      final complaint = Complaint.fromJson(data['complaint']);
-      final historyList = (data['status_history'] as List? ?? [])
-          .map((e) => StatusHistoryItem.fromJson(e))
-          .toList();
-      final photosList = (data['photos'] as List? ?? [])
-          .map((e) => ComplaintPhoto.fromJson(e))
-          .toList();
-      return {
-        'complaint': complaint,
-        'status_history': historyList,
-        'photos': photosList,
-      };
+    try {
+      final response = await client.get(url, headers: await _headers());
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final complaint = Complaint.fromJson(data['complaint']);
+        final historyList = (data['status_history'] as List? ?? [])
+            .map((e) => StatusHistoryItem.fromJson(e))
+            .toList();
+        final photosList = (data['photos'] as List? ?? [])
+            .map((e) => ComplaintPhoto.fromJson(e))
+            .toList();
+        return {
+          'complaint': complaint,
+          'status_history': historyList,
+          'photos': photosList,
+        };
+      }
+    } catch (e) {
+      debugPrint('getComplaintDetail error: $e');
     }
     return null;
   }
@@ -268,18 +298,23 @@ class ApiService {
       'priority': priority.toLowerCase(),
     };
 
-    final response = await client.post(
-      url,
-      headers: await _headers(),
-      body: jsonEncode(body),
-    );
+    try {
+      final response = await client.post(
+        url,
+        headers: await _headers(),
+        body: jsonEncode(body),
+      );
 
-    if (response.statusCode == 201) {
-      final data = jsonDecode(response.body);
-      return {'success': true, 'complaint': Complaint.fromJson(data)};
-    } else {
-      final err = jsonDecode(response.body);
-      return {'success': false, 'error': err['detail'] ?? 'Failed to create complaint'};
+      if (response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return {'success': true, 'complaint': Complaint.fromJson(data)};
+      } else {
+        final err = jsonDecode(response.body);
+        return {'success': false, 'error': err['detail'] ?? 'Failed to create complaint'};
+      }
+    } catch (e) {
+      debugPrint('createComplaint error: $e');
+      return {'success': false, 'error': _unreachableMessage};
     }
   }
 
@@ -325,40 +360,55 @@ class ApiService {
 
   static Future<bool> updateStatus(int complaintId, String status, {String? remarks}) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/complaints/$complaintId/status');
-    final response = await client.patch(
-      url,
-      headers: await _headers(),
-      body: jsonEncode({
-        'status': status.toLowerCase(),
-        'remarks': remarks,
-      }),
-    );
-    return response.statusCode == 200;
+    try {
+      final response = await client.patch(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({
+          'status': status.toLowerCase(),
+          'remarks': remarks,
+        }),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('updateStatus error: $e');
+      return false;
+    }
   }
 
   static Future<bool> updatePriority(int complaintId, String priority) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/complaints/$complaintId/priority');
-    final response = await client.patch(
-      url,
-      headers: await _headers(),
-      body: jsonEncode({
-        'priority': priority.toLowerCase().trim(),
-      }),
-    );
-    return response.statusCode == 200;
+    try {
+      final response = await client.patch(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({
+          'priority': priority.toLowerCase().trim(),
+        }),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('updatePriority error: $e');
+      return false;
+    }
   }
 
   static Future<bool> assignComplaint(int complaintId, int staffId, {String? remarks}) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/complaints/$complaintId/assign');
-    final response = await client.post(
-      url,
-      headers: await _headers(),
-      body: jsonEncode({
-        'staff_id': staffId,
-        'remarks': remarks,
-      }),
-    );
-    return response.statusCode == 200;
+    try {
+      final response = await client.post(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({
+          'staff_id': staffId,
+          'remarks': remarks,
+        }),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('assignComplaint error: $e');
+      return false;
+    }
   }
 
   static Future<bool> submitFeedback({
@@ -368,16 +418,21 @@ class ApiService {
     required bool accept,
   }) async {
     final url = Uri.parse('${ApiConfig.baseUrl}/complaints/$complaintId/feedback');
-    final response = await client.post(
-      url,
-      headers: await _headers(),
-      body: jsonEncode({
-        'rating': rating,
-        'comment': comment,
-        'accept': accept,
-      }),
-    );
-    return response.statusCode == 200;
+    try {
+      final response = await client.post(
+        url,
+        headers: await _headers(),
+        body: jsonEncode({
+          'rating': rating,
+          'comment': comment,
+          'accept': accept,
+        }),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('submitFeedback error: $e');
+      return false;
+    }
   }
 
   // --- NOTIFICATIONS ---

@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:mobile/models/user.dart';
 import 'package:mobile/providers/auth_provider.dart';
 import 'package:mobile/providers/complaints_provider.dart';
 import 'package:mobile/services/api_service.dart';
+import 'package:mobile/services/photo_service.dart';
 import 'package:mobile/services/storage_service.dart';
 import 'package:mobile/screens/login_screen.dart';
 import 'package:mobile/screens/home_screen.dart';
@@ -18,6 +20,23 @@ import 'package:mobile/screens/analytics_dashboard_screen.dart';
 import 'package:mobile/screens/register_screen.dart';
 import 'package:mobile/screens/notifications_screen.dart';
 import 'package:mobile/screens/admin_management_screen.dart';
+
+class _FakePicker extends ImagePicker {
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async {
+    // A valid 1x1 PNG
+    final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    return XFile.fromData(png, name: 'done.png');
+  }
+}
 
 MockClient createTestMockClient() {
   return MockClient((request) async {
@@ -472,6 +491,62 @@ void main() {
       expect(find.text('Lifecycle Audit Trail'), findsOneWidget);
       expect(find.text('Attached Photos'), findsOneWidget);
       expect(find.text('Assign Staff'), findsOneWidget);
+    });
+
+    testWidgets('status dialog keeps its controls after a completion photo is attached', (WidgetTester tester) async {
+      // On a real device the whole dialog went blank at this point, leaving staff stuck
+      // Wide, as the test font is much wider than a real one and would overflow other rows
+      tester.view.physicalSize = const Size(2400, 3000);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final original = ApiService.client;
+      ApiService.client = MockClient((request) async {
+        final response = await original.send(http.Request(request.method, request.url));
+        final body = await response.stream.bytesToString();
+        return http.Response(body.replaceAll('"registered"', '"assigned"'), response.statusCode);
+      });
+      complaintPhotoPicker = _FakePicker();
+      addTearDown(() {
+        ApiService.client = original;
+        complaintPhotoPicker = ImagePicker();
+      });
+
+      final authProv = AuthProvider();
+      authProv.setUserForTesting(AppUser(
+        userId: 3,
+        name: 'Ramesh Electrician',
+        email: 'ramesh.m@rvce.edu.in',
+        identifier: 'EMP-M-001',
+        role: 'maintenance_staff',
+        status: 'active',
+      ));
+
+      await tester.pumpWidget(createTestApp(
+        const ComplaintDetailScreen(complaintId: 1),
+        authProv: authProv,
+      ));
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.text('Update Status & Completion Photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Attach Completion Photo'));
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Update Work Status'), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
+      final update = find.widgetWithText(ElevatedButton, 'Update');
+      expect(update, findsOneWidget);
+      expect(tester.getSize(update).width, greaterThan(0));
     });
   });
 

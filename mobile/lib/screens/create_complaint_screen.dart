@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/campus.dart';
 import '../models/nlp_result.dart';
 import '../services/api_service.dart';
+import '../services/photo_service.dart';
 
 class CreateComplaintScreen extends StatefulWidget {
   const CreateComplaintScreen({super.key});
@@ -111,12 +112,7 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
-      );
+      final picked = await pickComplaintPhoto(_picker, source);
       if (picked != null) {
         final bytes = await picked.readAsBytes();
         setState(() {
@@ -197,8 +193,9 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
       final complaintId = complaint.complaintId as int;
 
       // Upload photo if selected
+      var photoFailed = false;
       if (_imageBytes != null && _imageName != null) {
-        await ApiService.uploadPhoto(
+        photoFailed = !await ApiService.uploadPhoto(
           complaintId: complaintId,
           bytes: _imageBytes!,
           filename: _imageName!,
@@ -210,8 +207,10 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Complaint #$complaintId registered successfully!'),
-            backgroundColor: Colors.green.shade700,
+            content: Text(photoFailed
+                ? 'Complaint #$complaintId registered, but the photo could not be uploaded.'
+                : 'Complaint #$complaintId registered successfully!'),
+            backgroundColor: photoFailed ? Colors.orange.shade800 : Colors.green.shade700,
           ),
         );
         Navigator.pop(context, true);
