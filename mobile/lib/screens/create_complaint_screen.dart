@@ -424,7 +424,9 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                     border: OutlineInputBorder(),
                                   ),
                                   items: _rooms.map((r) {
-                                    return DropdownMenuItem(value: r, child: _dropdownText(r.displayName));
+                                    // Name only: building and floor are already chosen, and names
+                                    // such as "Lab 12" or "Classroom 001" already carry the number
+                                    return DropdownMenuItem(value: r, child: _dropdownText(r.name));
                                   }).toList(),
                                   onChanged: (r) {
                                     if (r != null) {

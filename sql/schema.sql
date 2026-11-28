@@ -63,7 +63,7 @@ CREATE TABLE room (
     floor_id INT NOT NULL,
     room_no VARCHAR(20) NOT NULL,
     name VARCHAR(100) NOT NULL,
-    type ENUM('classroom', 'lab', 'staffroom', 'washroom', 'lift', 'staircase') NOT NULL,
+    type ENUM('classroom', 'lab', 'staffroom', 'office', 'washroom', 'lift', 'staircase') NOT NULL,
     capacity INT NULL CHECK (capacity IS NULL OR capacity > 0),
     incharge_id INT NULL COMMENT 'Faculty in-charge for labs',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

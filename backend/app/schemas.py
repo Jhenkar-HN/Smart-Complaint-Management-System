@@ -36,6 +36,7 @@ class RoomTypeEnum(str, Enum):
     CLASSROOM = "classroom"
     LAB = "lab"
     STAFFROOM = "staffroom"
+    OFFICE = "office"
     WASHROOM = "washroom"
     LIFT = "lift"
     STAIRCASE = "staircase"

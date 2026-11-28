@@ -94,6 +94,25 @@ def test_campus_endpoints():
     assert isinstance(assets, list)
 
 
+def test_campus_rooms_follow_the_college_layout_in_natural_order():
+    """Rooms are listed as the app's Room dropdown shows them: numbered rooms in numeric order
+    (Lab 5 to Lab 10, not Lab 10 first), then washroom and staircase."""
+    headers = {"Authorization": f"Bearer {get_token('rahul.k@rvce.edu.in')}"}
+    buildings = {b["name"]: b["building_id"] for b in client.get("/campus/buildings", headers=headers).json()}
+
+    def rooms(building, floor_no):
+        floors = client.get(f"/campus/buildings/{buildings[building]}/floors", headers=headers).json()
+        floor_id = next(f["floor_id"] for f in floors if f["floor_no"] == floor_no)
+        return [r["name"] for r in client.get(f"/campus/floors/{floor_id}/rooms", headers=headers).json()]
+
+    assert rooms("Laboratory Building", 1) == [f"Lab {n}" for n in range(5, 11)] + ["Washroom", "Staircase"]
+    assert rooms("Laboratory Building", 2)[-4:-2] == ["PG Lab 15", "PG Lab 16"]
+    assert rooms("Classroom Building", 4)[:4] == ["Classroom 401", "Classroom 402", "Classroom 403", "Classroom 404"]
+    assert {"Classroom 001", "Classroom 004"} <= set(rooms("Classroom Building", 0))
+    assert rooms("Staff Room Building", 0)[:2] == ["HOD Office", "Office Room"]
+    assert rooms("Staff Room Building", 3)[0] == "Staff Room"
+
+
 def test_complaint_lifecycle_workflow():
     """
     Test full complaint lifecycle via API:

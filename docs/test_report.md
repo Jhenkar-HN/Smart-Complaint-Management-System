@@ -12,7 +12,7 @@ The summary below comes from commands run on November 7. The database had been r
 
 | Check | Command | Result |
 |---|---|---|
-| Backend and database tests | `python -m pytest` | **132 passed, 0 failed** |
+| Backend and database tests | `python -m pytest` | **133 passed, 0 failed** |
 | Live end-to-end against the running API | `python tests\e2e_live.py` | **All checks passed** |
 | Flutter static analysis | `flutter analyze` | **No issues** |
 | Flutter widget and unit tests | `flutter test` | **47 passed, 0 failed** |
@@ -77,12 +77,12 @@ Each finding was first reproduced against the running system, then fixed, then c
 
 | File | Tests | Covers |
 |---|---:|---|
-| `tests/test_api.py` | 14 | Login for all roles, full lifecycle, analytics, RBAC, injection payloads, upload validation, notifications, MongoDB outage, admin CRUD |
+| `tests/test_api.py` | 15 | Login for all roles, campus room layout, full lifecycle, analytics, RBAC, injection payloads, upload validation, notifications, MongoDB outage, admin CRUD |
 | `tests/test_audit_fixes.py` | 46 | One regression test or more for each audit finding above |
 | `tests/test_database.py` | 30 | Triggers, procedures, rollback, escalation and its targets, grants (15 denied statements), DEFINER rights, views |
 | `tests/test_nlp.py` | 23 | Models, category, safety rules and false alarms, keyword fallback, fuzzy matching |
 | `tests/test_notifications.py` | 19 | Push on assignment, status change, feedback and escalation; failures contained; dead tokens; device token endpoints |
-| **Total** | **132** | |
+| **Total** | **133** | |
 | `mobile/test/` | 47 | All main screens, server URL handling, failed login behaviour, expired session, unreachable server, photo resizing, status dialog with a completion photo, every screen at phone width |
 
 A test passing does not mean a feature was checked on a device. The Flutter tests use a mocked HTTP client, and push tests use a mocked Firebase client.
@@ -150,7 +150,7 @@ Held-out split detail for the new method (60 rows):
 | Metric | Held-out split | `nlp_samples.csv` | `nlp_holdout.csv` |
 |---|---:|---:|---:|
 | Category | 83.13% (69/83) | 96.7% (29/30) | 93.3% (28/30) |
-| Room match | n/a | 100.0% (30/30) | 100.0% (30/30) |
+| Room match | n/a | 70.0% (21/30), was 100% | 66.7% (20/30), was 100% (see section 12) |
 | Asset match | n/a | 86.7% (26/30) | 93.3% (28/30) |
 
 The hold-out category score being higher than the held-out split is not evidence that the model is better than 83%. Thirty rows is too few to conclude that, and the split comes from template sentences. The hold-out room and asset rows were written using the real room and asset names in the seed data, so those scores do not show performance on vague descriptions such as "the lab upstairs".
@@ -299,7 +299,7 @@ No issues found!
 | `app_user` | Denied: UPDATE on complaint, assignment, feedback, escalation_log; `users.role_id`, `users.password_hash`; INSERT on status_history, assignment, feedback, escalation_log; DELETE on complaint, users; DROP; `mysql.user`. Allowed: the five procedures |
 | Host | `app_user`, `migration_admin` and `readonly_user` exist on `localhost` only |
 | Secrets | `.env` is gitignored, as are `backups/`, `firebase_credentials.json` and `google-services.json` |
-| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 66 rows with filesort without the indexes; about 6 rows with no filesort with `idx_complaint_status_priority_created` |
+| Index effect | `WHERE status='assigned' AND priority='high' ORDER BY created_at`: about 64 rows with filesort without the indexes; about 7 rows with no filesort with `idx_complaint_status_priority_created` |
 
 `security.sql` and `.env.example` contain a default `app_user` password. That is acceptable for a local demo but must be changed for anything else.
 
@@ -307,7 +307,7 @@ No issues found!
 
 ## 8. Escalation Flood Check (November 7, 2026)
 
-**IDs in sections 8 and 9 are from before the lab layout change in section 10.** The overdue complaints are now #62, #63 and #64, and the next new complaint is #67. The escalation event was not re-watched after that change, but a fresh reset again shows exactly 3 overdue complaints.
+**IDs in sections 8 and 9 are from before the room layout changes in sections 10 and 12.** The overdue complaints are now #60, #61 and #62, and the next new complaint is #65. The escalation event was not re-watched after that change, but a fresh reset again shows exactly 3 overdue complaints.
 
 After `.\reset_demo.ps1` with the changed seed, the real event was watched at its normal 30-minute schedule, with nothing speeding it up. The seed had 68 complaints, no timestamps in the future, and exactly 3 overdue (#64, #65, #66: high, 72 hours, limit 48). Open complaints were 1 to 5.5 hours old, resolved 3 to 9 days and closed 10 to 76 days.
 
@@ -376,3 +376,19 @@ The first screenshots from a real phone showed the app running against the API, 
 **Tests:** `mobile/test/narrow_screens_test.dart` opens every screen at 360 pixels wide with long data, as all 5 roles for home and complaint detail. 12 of its 16 layout tests failed before the fix. A further test checks that the room field grows, and it was confirmed to fail with that fix turned off. All pass now. They do not open dialogs or dropdown menus.
 
 **Seen on the emulator** at 360 dp wide with text size 1.3x: complaint cards, complaint detail, the room field with the long name selected and the open room menu, with no overflow in the logs. The fixed APK has not yet been checked on the physical phone.
+
+---
+
+## 12. Campus Room Layout Change (November 28, 2026)
+
+Requested by the project team to match the college:
+- **Classroom Building:** now 5 floors, Classroom 001 to 004 on the ground floor up to 401 to 404 on the 4th.
+- **Laboratory Building:** labs named by number (Lab 1 to Lab 14, PG Lab 15 and 16) instead of placeholder subjects.
+- **Staff Room Building:** HOD Office and Office Room on the ground floor, and one Staff Room on each floor above (faculty now share them).
+- **Shorter names:** washrooms, staircases and lifts are named simply "Washroom", "Staircase" and "Lift", as the building and floor are chosen first. The app's Room list shows the room name only.
+
+A new room type `office` was added to `schema.sql`, the API and the admin screen, so the database was rebuilt with `reset_demo.ps1 -Rebuild`. Rooms are now listed in natural order ("Lab 5" before "Lab 10", then washroom, staircase and lift), and assets in the order they were created. A reset now gives 64 complaints, 67 rooms and 1475 assets; the overdue complaints are #60, #61 and #62.
+
+Results: `pytest` **133 passed**, including a new test of the room layout and order; `tests/e2e_live.py` **all checks passed**; `flutter analyze` clean and **47 Flutter tests passed**; APK rebuilt.
+
+**NLP room matching fell from 100% to 66.7% (20/30) on the hold-out and 70.0% (21/30) on the development set.** The matcher did not change. The benchmark sentences name rooms from the old layout, such as "DBMS Lab" and "Staff Room S103", which no longer exist. The benchmark files were not edited, because they must not be changed to suit the model. Category (93.3%), priority (63.3%) and asset (93.3%) results are unchanged.

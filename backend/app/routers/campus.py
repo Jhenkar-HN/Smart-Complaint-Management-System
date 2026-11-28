@@ -76,7 +76,8 @@ def get_rooms(floor_id: int, current_user: dict = Depends(get_current_active_use
                FROM room r
                LEFT JOIN users u ON r.incharge_id = u.user_id
                WHERE r.floor_id = %s
-               ORDER BY r.room_no""",
+               ORDER BY FIELD(r.type, 'washroom', 'staircase', 'lift'),
+                        LENGTH(r.room_no), r.room_no""",
             (floor_id,)
         )
         rooms = cursor.fetchall()
@@ -102,7 +103,8 @@ def get_assets(room_id: int, current_user: dict = Depends(get_current_active_use
         cursor = conn.cursor(dictionary=True)
 
         cursor.execute(
-            "SELECT * FROM asset WHERE room_id = %s ORDER BY name",
+            # Creation order keeps "Desktop PC 2" before "Desktop PC 10"
+            "SELECT * FROM asset WHERE room_id = %s ORDER BY asset_id",
             (room_id,)
         )
         assets = cursor.fetchall()

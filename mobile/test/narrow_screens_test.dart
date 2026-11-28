@@ -84,7 +84,7 @@ void main() {
   testWidgets('new complaint form fits with a long room name selected', (tester) async {
     await _open(tester, const CreateComplaintScreen(), auth: _user('student'));
     expect(tester.takeException(), isNull);
-    expect(find.text('Classroom Building Floor 0 Staircase (C0ST)'), findsWidgets);
+    expect(find.text('Classroom Building Floor 0 Staircase'), findsWidgets);
   });
 
   testWidgets('room field grows so a long name is not clipped', (tester) async {

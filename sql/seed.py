@@ -90,7 +90,7 @@ def seed_buildings_floors_rooms(cursor):
 
     buildings_data = [
         ('Laboratory Building', 3, True),
-        ('Classroom Building', 4, False),
+        ('Classroom Building', 5, False),
         ('Staff Room Building', 4, True),
     ]
 
@@ -119,14 +119,8 @@ def seed_buildings_floors_rooms(cursor):
 
     # Laboratory Building - 16 labs + washrooms + lift
     lab_building_floors = [f for f in floors if f[0] == buildings['Laboratory Building']]
-    # Listed in order, L1 to L16. The college's table gives each lab's floor, not its subject.
-    lab_names = [
-        'DBMS Lab', 'OS Lab', 'CN Lab', 'AI Lab', 'ML Lab',
-        'Data Structures Lab', 'Programming Lab', 'Web Tech Lab',
-        'Compiler Lab', 'Software Engineering Lab', 'Cloud Computing Lab',
-        'IoT Lab', 'Cyber Security Lab', 'Mobile Computing Lab',
-        'PG Lab 1', 'PG Lab 2'
-    ]
+    # Named by number, as on the college's lab table; labs 15 and 16 are the PG labs
+    lab_names = [f"Lab {n}" for n in range(1, 15)] + ['PG Lab 15', 'PG Lab 16']
     # Labs per floor: L1-L4 ground, L5-L10 first, L11-L14 and PG labs L15-L16 second
     labs_per_floor = {0: 4, 1: 6, 2: 6}
 
@@ -144,25 +138,25 @@ def seed_buildings_floors_rooms(cursor):
         # Washrooms
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"L{floor_no}WR", f"Lab Building Floor {floor_no} Washroom", 'washroom', None)
+            (floor_id, f"L{floor_no}WR", "Washroom", 'washroom', None)
         )
         # Staircase
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"L{floor_no}ST", f"Lab Building Floor {floor_no} Staircase", 'staircase', None)
+            (floor_id, f"L{floor_no}ST", "Staircase", 'staircase', None)
         )
 
     # Lift
     cursor.execute(
         "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-        (lab_building_floors[0][2], 'L-LIFT', 'Lab Building Lift', 'lift', 10)
+        (lab_building_floors[0][2], 'L-LIFT', 'Lift', 'lift', 10)
     )
 
-    # Classroom Building - 16 classrooms + washrooms
+    # Classroom Building - 20 classrooms: 001-004 on the ground floor up to 401-404 on the 4th
     classroom_building_floors = [f for f in floors if f[0] == buildings['Classroom Building']]
     for _, floor_no, floor_id in classroom_building_floors:
         for i in range(1, 5):
-            room_no = f"{floor_no+1}{i:02d}"
+            room_no = f"{floor_no}{i:02d}"
             name = f"Classroom {room_no}"
             cursor.execute(
                 "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
@@ -172,40 +166,43 @@ def seed_buildings_floors_rooms(cursor):
         # Washrooms
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"C{floor_no}WR", f"Classroom Building Floor {floor_no} Washroom", 'washroom', None)
+            (floor_id, f"C{floor_no}WR", "Washroom", 'washroom', None)
         )
         # Staircase
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"C{floor_no}ST", f"Classroom Building Floor {floor_no} Staircase", 'staircase', None)
+            (floor_id, f"C{floor_no}ST", "Staircase", 'staircase', None)
         )
 
-    # Staff Room Building - Multiple staff rooms + washrooms + lift
+    # Staff Room Building - HOD office and office room on the ground floor, one staff room
+    # on each floor above, plus washrooms, staircases and a lift
     staff_building_floors = [f for f in floors if f[0] == buildings['Staff Room Building']]
     for _, floor_no, floor_id in staff_building_floors:
-        for i in range(1, 5):
-            room_no = f"S{floor_no}{i:02d}"
-            name = f"Staff Room {room_no}"
+        if floor_no == 0:
+            areas = [('S-HOD', 'HOD Office', 'office', 4), ('S-OFF', 'Office Room', 'office', 10)]
+        else:
+            areas = [(f"S{floor_no}", 'Staff Room', 'staffroom', random.randint(6, 12))]
+        for room_no, name, room_type, capacity in areas:
             cursor.execute(
                 "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-                (floor_id, room_no, name, 'staffroom', random.randint(6, 12))
+                (floor_id, room_no, name, room_type, capacity)
             )
-            rooms.append(('staffroom', cursor.lastrowid, name))
+            rooms.append((room_type, cursor.lastrowid, name))
         # Washrooms
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"S{floor_no}WR", f"Staff Room Building Floor {floor_no} Washroom", 'washroom', None)
+            (floor_id, f"S{floor_no}WR", "Washroom", 'washroom', None)
         )
         # Staircase
         cursor.execute(
             "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-            (floor_id, f"S{floor_no}ST", f"Staff Room Building Floor {floor_no} Staircase", 'staircase', None)
+            (floor_id, f"S{floor_no}ST", "Staircase", 'staircase', None)
         )
 
     # Lift
     cursor.execute(
         "INSERT INTO room (floor_id, room_no, name, type, capacity) VALUES (%s, %s, %s, %s, %s)",
-        (staff_building_floors[0][2], 'S-LIFT', 'Staff Room Building Lift', 'lift', 10)
+        (staff_building_floors[0][2], 'S-LIFT', 'Lift', 'lift', 10)
     )
 
     print(f"Created {len(buildings)} buildings, {len(floors)} floors, and rooms.")
@@ -269,7 +266,7 @@ def seed_faculty_and_update_rooms(cursor, users, roles, rooms):
     print("Seeding faculty and assigning room in-charges...")
 
     # Get staff room IDs
-    cursor.execute("SELECT room_id, name FROM room WHERE type='staffroom' ORDER BY room_id LIMIT 6")
+    cursor.execute("SELECT room_id, name FROM room WHERE type='staffroom' ORDER BY room_id")
     staff_rooms = list(cursor.fetchall())
 
     # Get lab room IDs
@@ -285,7 +282,8 @@ def seed_faculty_and_update_rooms(cursor, users, roles, rooms):
 
     for i, emp_id in enumerate(faculty_identifiers):
         user_id = users[emp_id][0]
-        staffroom_id = staff_rooms[i][0] if i < len(staff_rooms) else None
+        # One staff room per floor, so faculty share them
+        staffroom_id = staff_rooms[i % len(staff_rooms)][0] if staff_rooms else None
         designation = designations[i % len(designations)]
 
         cursor.execute(
@@ -311,7 +309,7 @@ def seed_assets(cursor):
     print("Seeding assets...")
 
     # Get room IDs by type
-    cursor.execute("SELECT room_id, type, name FROM room WHERE type IN ('lab', 'classroom', 'staffroom', 'washroom', 'lift')")
+    cursor.execute("SELECT room_id, type, name FROM room WHERE type IN ('lab', 'classroom', 'staffroom', 'office', 'washroom', 'lift')")
     rooms = cursor.fetchall()
 
     asset_templates = {
@@ -340,6 +338,15 @@ def seed_assets(cursor):
             ('LED Light', 'electrical', 4),
             ('Network Point', 'network', 6),
             ('Desk', 'furniture', 6),
+        ],
+        'office': [
+            ('AC Unit', 'electrical', 1),
+            ('Ceiling Fan', 'electrical', 2),
+            ('LED Light', 'electrical', 4),
+            ('Network Point', 'network', 3),
+            ('Desktop PC', 'equipment', 2),
+            ('Printer', 'equipment', 1),
+            ('Desk', 'furniture', 3),
         ],
         'washroom': [
             ('Tap', 'plumbing', 3),

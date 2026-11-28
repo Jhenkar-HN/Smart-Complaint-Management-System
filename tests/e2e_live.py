@@ -40,7 +40,7 @@ def load_room_ids(client: httpx.Client, tokens: dict):
     assert res.status_code == 200, res.text
     rooms = {room["name"]: room["room_id"] for room in res.json()}
     ROOM_IDS["classroom"] = rooms["Classroom 101"]
-    ROOM_IDS["lab"] = rooms["DBMS Lab"]
+    ROOM_IDS["lab"] = rooms["Lab 1"]
 
 
 def get_tokens(client: httpx.Client):

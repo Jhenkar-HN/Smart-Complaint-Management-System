@@ -9,7 +9,7 @@ A mobile-first complaint management system for campus facilities with a database
 
 | Passing | Not yet verified |
 |---|---|
-| 132 backend and database tests | **Running on a physical phone** |
+| 133 backend and database tests | **Running on a physical phone** |
 | Live end-to-end suite against the running API | **Real push notifications**: needs a Firebase project (see *Turning on real FCM*) |
 | `flutter analyze` and 47 Flutter tests | `mongod` service and `mongodump` script branches; Docker option |
 | Debug APK built and driven on an Android emulator (API 37) | Full setup from a fresh clone on another machine |
@@ -88,9 +88,12 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 .\restore.ps1 -BackupDir backups\<timestamp>  # Replace current data with that backup (asks for confirmation)
 ```
 
-- **The seed is fixed**, so every reset gives the same 66 complaints with the same IDs, which the demo script relies on. Changing the rooms or assets in the seed can change those complaints, so re-check the IDs in `docs/viva_prep.md` afterwards.
-- **Laboratory Building layout:** L1 to L4 on the ground floor, L5 to L10 on the first floor, and L11 to L14 plus PG labs L15 and L16 on the second floor, with a washroom on each floor. The floors come from the college's lab table. It does not say which subject is in which lab, so the subject names (such as L1 = DBMS Lab) are placeholders.
-- **Seeded dates are relative to the reset.** Resolved and closed complaints are historical. Open complaints are created 1 to 6 hours before the reset, except #62, #63 and #64, which are high priority and 72 hours old so that escalation has something to show. The event escalates those three to level 1 on its next run and then adds nothing until 24 hours after the reset, when they reach level 2. The other high-priority complaints start escalating 48 hours after the reset, so reset shortly before a demo.
+- **The seed is fixed**, so every reset gives the same 64 complaints with the same IDs, which the demo script relies on. Changing the rooms or assets in the seed can change those complaints, so re-check the IDs in `docs/viva_prep.md` afterwards.
+- **Campus layout** (every floor also has a washroom and a staircase; the Laboratory and Staff Room buildings have a lift):
+  - **Classroom Building**, 5 floors: Classroom 001 to 004 on the ground floor, 101 to 104 on the 1st, and so on up to 401 to 404 on the 4th.
+  - **Laboratory Building**, 3 floors, from the college's lab table: Lab 1 to Lab 4 on the ground floor, Lab 5 to Lab 10 on the 1st, and Lab 11 to Lab 14 plus PG Lab 15 and PG Lab 16 on the 2nd. Labs are named by number, as the table gives no subjects.
+  - **Staff Room Building**, 4 floors: HOD Office and Office Room (room type `office`) on the ground floor, and one Staff Room on each of the 1st, 2nd and 3rd floors.
+- **Seeded dates are relative to the reset.** Resolved and closed complaints are historical. Open complaints are created 1 to 6 hours before the reset, except #60, #61 and #62, which are high priority and 72 hours old so that escalation has something to show. The event escalates those three to level 1 on its next run and then adds nothing until 24 hours after the reset, when they reach level 2. The other high-priority complaints start escalating 48 hours after the reset, so reset shortly before a demo.
 - **Backups** contain `mysql.sql` (`mysqldump --routines --triggers --events`), MongoDB data (`mongodump` if installed, otherwise a Python JSON export) and the photos. The `backups\` folder is gitignored because it holds password hashes.
 - **What has been tested:** reset, rebuild, and a full backup, reset and restore round trip, with identical table counts, complaint checksums, MongoDB documents and photos afterwards. The `mongod` Windows service branch of `start_all.ps1` and the `mongodump`/`mongorestore` branches have **not** been run, because neither is installed on the development laptop.
 
@@ -383,7 +386,7 @@ mysql -u root -p campus_complaint_db < sql/demo_queries.sql
 ```
 
 ### Run Tests & Verification
-Run the automated tests (132 unit and integration tests, plus a live end-to-end suite covering all 5 roles, access control, the full lifecycle, reopening and escalation). They need the seeded database, so run `.\reset_demo.ps1` first if the data has changed:
+Run the automated tests (133 unit and integration tests, plus a live end-to-end suite covering all 5 roles, access control, the full lifecycle, reopening and escalation). They need the seeded database, so run `.\reset_demo.ps1` first if the data has changed:
 ```powershell
 # 1. Run full pytest suite
 & "backend\venv\Scripts\python.exe" -m pytest -v

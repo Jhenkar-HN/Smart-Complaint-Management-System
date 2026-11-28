@@ -151,12 +151,12 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> with Sing
                 const SizedBox(height: 8),
                 TextField(
                   controller: roomNoCtrl,
-                  decoration: const InputDecoration(labelText: 'Room Number (e.g. 101, L102)'),
+                  decoration: const InputDecoration(labelText: 'Room Number (e.g. 101, L12)'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Room Name (e.g. AI Lab, Classroom 101)'),
+                  decoration: const InputDecoration(labelText: 'Room Name (e.g. Lab 12, Classroom 101)'),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
@@ -166,6 +166,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> with Sing
                     DropdownMenuItem(value: 'classroom', child: Text('Classroom')),
                     DropdownMenuItem(value: 'lab', child: Text('Laboratory')),
                     DropdownMenuItem(value: 'staffroom', child: Text('Staff Room')),
+                    DropdownMenuItem(value: 'office', child: Text('Office')),
                     DropdownMenuItem(value: 'washroom', child: Text('Washroom')),
                     DropdownMenuItem(value: 'lift', child: Text('Lift')),
                     DropdownMenuItem(value: 'staircase', child: Text('Staircase')),
