@@ -72,3 +72,6 @@ desktop.ini
 firebase_credentials.json
 google-services.json
 GoogleService-Info.plist
+
+# Office lock files
+~$*
