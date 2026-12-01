@@ -119,6 +119,16 @@ void main() {
   testWidgets('analytics fits a phone screen', (tester) async {
     await _open(tester, const AnalyticsDashboardScreen(), auth: _user('authority'));
     expect(tester.takeException(), isNull);
+    // The ListView only builds cards on screen, so scroll down to lay out the bottom cards too.
+    // The Recurring Faults title overflowed on a real phone before it could wrap.
+    await tester.scrollUntilVisible(
+      find.textContaining('Recurring Faults'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    expect(find.textContaining('Recurring Faults'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('admin management fits a phone screen', (tester) async {

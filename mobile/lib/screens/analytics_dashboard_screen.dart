@@ -333,13 +333,17 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              const Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.repeat, color: Colors.red),
-                                  const SizedBox(width: 8),
-                                  const Text(
-                                    'Recurring Faults (Assets with 3+ Complaints)',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                  Icon(Icons.repeat, color: Colors.red),
+                                  SizedBox(width: 8),
+                                  // Expanded lets the long title wrap on narrow phones instead of overflowing
+                                  Expanded(
+                                    child: Text(
+                                      'Recurring Faults (Assets with 3+ Complaints)',
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                 ],
                               ),
