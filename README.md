@@ -5,11 +5,23 @@
 
 A mobile-first complaint management system for campus facilities with a database-centred design: MySQL in 3NF with triggers, procedures and a scheduled event, MongoDB for logs and metadata, and NLP suggestions.
 
-## ✅ Current Status (November 7, 2026)
+## Project reports and diagrams
+
+| Material | Files |
+|---|---|
+| Final report | [PDF](report/DBMS_Project_Report_Smart_Campus.pdf) · [Word](report/DBMS_Project_Report_Smart_Campus.docx) · [Word without page breaks](report/DBMS_Project_Report_Smart_Campus_NoBreaks.docx) |
+| Synopsis | [Updated synopsis](report/Synopsis_Updated.docx) · [Revised synopsis](Synopsis_Revised.docx) |
+| Presentation | [PowerPoint slides](report/409,411.pptx) |
+| Design | [Architecture](report/figures/fig1_architecture.png) · [Methodology](report/figures/fig2_methodology.png) · [ER diagram](report/figures/fig3_er.png) |
+| Level 2 data flow diagrams | [Complaint registration](report/figures/dfd_level2_register.png) · [Staff assignment](report/figures/dfd_level2_assign.png) |
+
+For a walkthrough, open the [viva guide](docs/viva_prep.md) and [watch the database changes](#live-database-demo) alongside the app.
+
+## Recorded test results (November 7, 2026)
 
 | Passing | Not yet verified |
 |---|---|
-| 133 backend and database tests | **Running on a physical phone** |
+| 133 backend and database tests | Full complaint workflow on a physical phone |
 | Live end-to-end suite against the running API | **Real push notifications**: needs a Firebase project (see *Turning on real FCM*) |
 | `flutter analyze` and 47 Flutter tests | `mongod` service and `mongodump` script branches; Docker option |
 | Debug APK built and driven on an Android emulator (API 37) | Full setup from a fresh clone on another machine |
@@ -21,6 +33,7 @@ A mobile-first complaint management system for campus facilities with a database
 ## 📋 Project Overview
 
 ### Features
+- **Android app**: The Smart Campus launcher icon identifies the app. On narrow screens, the Recurring Faults heading wraps to fit the analytics dashboard. The [screen test](mobile/test/narrow_screens_test.dart) scrolls down to check this card.
 - **Role-Based Access Control**: Student, Faculty, Maintenance Staff, Authority (HOD), Admin
 - **Complete Complaint Lifecycle**: Register → Assign → In Progress → Resolved → Feedback → Closed/Reopened
 - **Automatic Escalation**: MySQL Event Scheduler escalates overdue complaints to authority
@@ -44,7 +57,7 @@ A mobile-first complaint management system for campus facilities with a database
 ## 🗄️ Database Design
 
 ### ER Model & Normalization
-- **ER Diagram**: See `docs/er_diagram.md`
+- **ER Diagram**: [Rendered diagram](report/figures/fig3_er.png) · [Mermaid source and relationships](docs/er_diagram.md)
 - **3NF Decomposition**: See `docs/normalization.md`
 - **Schema**: `sql/schema.sql` with 16 tables in 3NF with full referential integrity (plus 4 MongoDB collections for logs/metadata)
 
@@ -114,7 +127,7 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 - [ ] Run `.\reset_demo.ps1` for clean, known data.
 - [ ] Set the Phone URL in the app (gear icon, then **Test**, then **Save**). The IP changes between networks.
 - [ ] Log in once on the phone with each role you will use, then log out.
-- [ ] Open a MySQL Workbench or `mysql` window on `campus_complaint_db`, and open `http://localhost:8000/docs` and `docs/er_diagram.png`.
+- [ ] Open the [ER diagram](report/figures/fig3_er.png) and [local API docs](http://localhost:8000/docs). Run `.\watch_db.ps1` in a second PowerShell window to follow the MySQL changes.
 
 **If something goes wrong during the demo**
 | Problem | Fix |
@@ -136,6 +149,15 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
 - Git
 
 ### From a Fresh Clone (Windows)
+
+Clone the repository in PowerShell and run the setup commands from its root.
+
+```powershell
+git clone https://github.com/Jhenkar-HN/Smart-Complaint-Management-System.git
+Set-Location Smart-Complaint-Management-System
+```
+
+Use a fresh demo database for this setup. The rebuild step replaces the project database, clears the MongoDB demo collections and removes uploaded photos. On an existing installation, use `.\start_all.ps1` to resume work.
 
 1. Install MySQL 8 and MongoDB, and make sure both are running (details in *Option 2* below).
 2. Create the settings file, then edit `.env` to set `MYSQL_ROOT_PASSWORD` and a real `SECRET_KEY`:
@@ -168,8 +190,8 @@ Simply execute `.\start_all.ps1`. When finished testing, run `.\stop_all.ps1`.
 
 ```bash
 # Clone repository
-git clone <repo-url>
-cd PROJECT
+git clone https://github.com/Jhenkar-HN/Smart-Complaint-Management-System.git
+cd Smart-Complaint-Management-System
 
 # Copy environment file
 cp .env.example .env
@@ -210,7 +232,7 @@ python -m app.main
 API runs at: http://localhost:8000  
 API Docs: http://localhost:8000/docs
 
-### Option 2: Local Installation (Windows PowerShell / Linux)
+### Option 2: Local Installation (Windows PowerShell)
 
 #### 1. MySQL 8.0+ Setup
 ```powershell
@@ -259,7 +281,7 @@ python -m venv venv
 # Install dependencies
 pip install -r requirements.txt
 
-# Create the database from the sql\ files and seed it
+# Fresh demo setup only. Rebuild replaces existing data and skips backup.
 cd ..
 .\reset_demo.ps1 -Rebuild -SkipBackup
 
@@ -369,6 +391,31 @@ Removing the firewall rule later:
 
 ## 🧪 Testing & Demonstration
 
+### Live database demo
+
+Start the services, then open PowerShell at the repository root. Run the [MySQL monitor](watch_db.ps1) while registering a complaint, assigning staff and updating its status in the app.
+
+```powershell
+.\watch_db.ps1
+```
+
+The monitor shows the six newest rows from each of `complaint`, `status_history` and `assignment` every three seconds. Follow the same complaint ID across the three tables to see when the assignment procedure adds a row and when triggers record status changes. Press **Ctrl+C** to stop. For ten rows every five seconds, use `.\watch_db.ps1 -Seconds 5 -Rows 10`.
+
+In another PowerShell window, run the [MongoDB helper](scripts/mongo_tools.py) from the same directory. Replace `65` with the complaint ID shown in MySQL.
+
+```powershell
+# Count documents in each collection
+.\backend\venv\Scripts\python.exe scripts\mongo_tools.py count
+
+# Show counts and up to two recent documents per collection
+.\backend\venv\Scripts\python.exe scripts\mongo_tools.py show
+
+# Filter the snapshot by ID
+.\backend\venv\Scripts\python.exe scripts\mongo_tools.py show 65
+```
+
+The helper checks activity logs, attachment metadata, notifications and NLP results. It matches `entity_id` for activity logs and `complaint_id` for the other collections. Run it again after each action to see the updated snapshot.
+
 ### Manual Escalation (Demo)
 ```bash
 # Trigger escalation check on demand
@@ -408,12 +455,18 @@ See [`docs/viva_prep.md`](docs/viva_prep.md): a timed 10-minute demo with exact 
 ## 📁 Project Structure
 
 ```
-PROJECT/
+Smart-Complaint-Management-System/
+├── report/                      # Reports, synopsis and presentation slides
+│   └── figures/                 # Architecture, methodology, ER and Level 2 DFDs
+├── RESUME_PROJECT_DETAILS.md    # Technical project summary
+├── watch_db.ps1                 # Live MySQL complaint, history and assignment view
 ├── start_all.ps1                # One-click startup (MongoDB, MySQL check, venv, FastAPI)
 ├── stop_all.ps1                 # One-click shutdown for backend services
 ├── reset_demo.ps1               # Back up, reseed MySQL, clear MongoDB, print credentials
 ├── backup.ps1 / restore.ps1     # Timestamped backup of MySQL, MongoDB and photos, and restore
-├── scripts/                     # Helpers for the scripts above
+├── scripts/
+│   ├── common.ps1               # Shared PowerShell setup and database helpers
+│   └── mongo_tools.py           # MongoDB inspection, export, import and reset
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI application & lifecycle
@@ -464,7 +517,7 @@ PROJECT/
 │   ├── test_report.md           # Test results, audit findings, what is unverified
 │   └── viva_prep.md             # Demo script, viva questions, things not to claim
 ├── tests/
-│   ├── test_api.py              # 14 FastAPI integration & security tests
+│   ├── test_api.py              # 15 FastAPI integration & security tests
 │   ├── test_audit_fixes.py      # 46 regression tests for audit findings
 │   ├── test_database.py         # 30 SQL procedure, trigger, & grant tests
 │   ├── test_nlp.py              # 23 NLP classifier & fuzzy matching tests
