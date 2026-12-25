@@ -42,3 +42,4 @@ try:
 except Exception as e:
     print(f"[!] MySQL check failed: {e}", file=sys.stderr)
     sys.exit(1)
+
