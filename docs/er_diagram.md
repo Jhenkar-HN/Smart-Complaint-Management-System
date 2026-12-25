@@ -2,21 +2,7 @@
 
 ## Smart Campus Resource & Complaint Management System
 
-### Exporting This Diagram to an Image
-
-`docs/er_diagram.png` is not in the repository: no Mermaid renderer is installed on the development machine. The diagram below was compared with the live database on November 7, 2026, and it matches all 16 tables, their columns and all 22 foreign keys. To create the image, use either option:
-
-**Option 1, in the browser (no install):** open https://mermaid.live, paste the code block below (without the ```` ```mermaid ```` fence lines), then use **Actions > PNG** or **SVG**. Save the file as `docs/er_diagram.png`.
-
-**Option 2, from the command line (needs Node.js, which is installed).** Save the code block as `er.mmd`, then run this from the `docs` folder. It downloads the Mermaid CLI and uses your installed Chrome:
-
-```powershell
-Set-Content -Path puppeteer.json -Value '{"executablePath":"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"}'
-$env:PUPPETEER_SKIP_DOWNLOAD = "1"
-npx.cmd -y @mermaid-js/mermaid-cli -i er.mmd -o er_diagram.png -p puppeteer.json -s 3 -b white
-```
-
-Some Markdown viewers, including GitHub and the VS Code Mermaid extension, also show the diagram directly.
+Open the [rendered ER diagram](../report/figures/fig3_er.png) for the demo. The Mermaid model below describes the 16 tables and 22 foreign keys in [schema.sql](../sql/schema.sql). See the [normalization notes](normalization.md) for the design rationale.
 
 ### ER Diagram (Mermaid Syntax)
 
@@ -35,7 +21,7 @@ erDiagram
     USERS ||--o{ STATUS_HISTORY : changes
     USERS ||--o| FACULTY : "is_a"
     USERS ||--o{ DEVICE_TOKEN : owns
-    USERS ||--o{ AUDIT_LOG : generates
+    USERS |o--o{ AUDIT_LOG : generates
     
     ROOM |o--o{ FACULTY : "seats"
     
@@ -104,7 +90,7 @@ erDiagram
     }
     
     FACULTY {
-        int user_id PK_FK
+        int user_id PK, FK
         string designation
         int staffroom_id FK
     }
@@ -159,7 +145,7 @@ erDiagram
     
     FEEDBACK {
         int feedback_id PK
-        int complaint_id FK_UK
+        int complaint_id FK, UK
         int rating
         text comment
         datetime given_at
@@ -322,16 +308,16 @@ System-wide audit trail.
 3. **Assignment Validity**: Only active maintenance_staff can be assigned (procedure validation)
 4. **Feedback Timing**: Feedback only allowed on resolved complaints
 5. **Escalation**: Automatic escalation based on priority and age via MySQL Event Scheduler (`evt_escalation_check` runs every 30 minutes, calling `run_escalation_check()`; condition: `TIMESTAMPDIFF(HOUR, created_at, NOW()) > ep.max_hours * (c.escalation_level + 1)`)
-6. **Asset Status Sync**: Asset marked faulty on complaint creation, restored when all complaints closed
+6. **Asset Status Sync**: Asset marked faulty on complaint creation, restored on closure if every other complaint for that asset is resolved or closed
 7. **Single Active Assignment**: `assign_complaint` deactivates earlier rows, so one assignment per complaint has is_active = TRUE (enforced by the procedure, not by a constraint)
 
 ## Constraints Summary
 
 ### Primary Keys (PK)
-All entities have surrogate integer primary keys for efficiency.
+Fourteen tables use auto-incrementing integers. Faculty shares its primary key with users. The escalation policy uses priority as its primary key.
 
 ### Foreign Keys (FK)
-All relationships enforced with foreign key constraints.
+MySQL enforces 22 foreign keys. The escalation procedure joins the policy by priority without a foreign key.
 
 ### Unique Constraints (UK)
 - building.name
@@ -351,9 +337,9 @@ All relationships enforced with foreign key constraints.
 - escalation_policy.max_hours > 0
 
 ### ON DELETE Rules
-- CASCADE: floor → room, room → asset, complaint → assignment/history/feedback
-- SET NULL: room.incharge_id, faculty.staffroom_id, complaint.asset_id, building.authority_id
-- RESTRICT: role → users, room/asset → complaint (prevents deletion of referenced data)
+- CASCADE: users -> faculty/device_token, building -> floor, floor → room, room → asset, complaint → assignment/history/feedback/escalation_log
+- SET NULL: audit_log.user_id, room.incharge_id, faculty.staffroom_id, complaint.asset_id, building.authority_id
+- RESTRICT applies to users.role_id, complaint.reporter_id, complaint.room_id, complaint.category_id, assignment.staff_id, assignment.assigned_by, status_history.changed_by and escalation_log.escalated_to.
 
 ---
 

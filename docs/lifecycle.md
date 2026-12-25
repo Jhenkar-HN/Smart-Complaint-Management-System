@@ -4,6 +4,8 @@
 
 ---
 
+See the [registration flow](../report/figures/dfd_level2_register.png), [assignment flow](../report/figures/dfd_level2_assign.png) and [live database demo](../README.md#live-database-demo).
+
 ## State Diagram (Mermaid)
 
 ```mermaid
@@ -40,11 +42,11 @@ stateDiagram-v2
     
     note right of in_progress
         Staff updates with remarks
-        Can upload progress photos
+        Can add work remarks
     end note
     
     note right of resolved
-        Staff uploads completion photo
+        Staff may attach a completion photo
         Awaits reporter feedback
     end note
     
@@ -81,7 +83,7 @@ stateDiagram-v2
   - Staff must be active maintenance_staff (procedure validates)
   - Previous assignments marked inactive (`is_active = FALSE`)
   - New assignment record created with remarks
-  - Staff notified via push notification
+  - Staff receive an in-app notification. Device push requires Firebase setup.
 - **Exit Conditions**:
   - Staff starts work → `in_progress`
   - Admin/authority reassigns → `assigned` (same state, new assignment)
@@ -91,15 +93,15 @@ stateDiagram-v2
 - **Entry**: Assigned staff begins work
 - **Characteristics**:
   - Staff updates status with remarks
-  - Staff can upload progress photos
+  - The status update and optional completion photo use separate requests
   - Time tracking for resolution metrics
 - **Exit Conditions**: Staff marks issue as resolved, or admin/authority reassigns to other staff → `assigned`
-- **Validation**: Only assigned staff can move to this state
+- **Validation**: Assigned staff, authorities and administrators can start work
 
 ### 4. **resolved**
 - **Entry**: Staff marks complaint as complete
 - **Characteristics**:
-  - Staff uploads completion photo (mandatory in practice)
+  - Staff may attach a completion photo
   - Remarks describe work done
   - Awaits reporter feedback
   - Resolution time recorded
@@ -114,16 +116,15 @@ stateDiagram-v2
   - Feedback stored with rating and comments
   - Comment explains dissatisfaction
   - Re-enters assignment workflow
-  - Tracked separately in analytics
 - **Exit Conditions**: Admin/authority reassigns to staff
-- **Impact**: Counts as negative performance metric for staff
+- **Impact**: A later review updates the same feedback row. The status history retains the reopening event.
 
 ### 6. **closed** (Final State)
 - **Entry**: Reporter accepts resolution (`accept = true`)
 - **Characteristics**:
   - Feedback stored with rating and comments
   - `closed_at` timestamp recorded
-  - Asset status restored to 'working' if no other open complaints (trigger)
+  - Asset status restored to 'working' if all other complaints on the asset are closed or resolved
   - Resolution time finalized for analytics
 - **Exit Conditions**: None (terminal state)
 - **Note**: In practice, closed complaints should not transition further
@@ -168,14 +169,14 @@ closed → *                 -- Cannot exit terminal state
 ### 1. Escalation (No State Change)
 - **Trigger**: Complaint exceeds `escalation_policy.max_hours * (c.escalation_level + 1)` for its priority
 - **Action**: Increment `escalation_level`, log to `escalation_log`, notify authority
-- **State**: Remains in current state (registered/assigned/in_progress)
+- **State**: Remains registered, assigned, in progress or reopened
 - **Implementation**: MySQL Event Scheduler runs `evt_escalation_check` every 30 minutes calling `run_escalation_check()`
 
 ### 2. Asset Status Sync
 - **Trigger**: Complaint state changes
 - **Actions**:
   - Complaint created with asset → Set asset `working_status = 'faulty'`
-  - Complaint closed → Set asset `working_status = 'working'` IF no other open complaints
+  - Complaint closed → Set asset `working_status = 'working'` if every other complaint on that asset is resolved or closed
 - **Implementation**: Triggers `trg_complaint_mark_asset_faulty` and `trg_complaint_restore_asset`
 
 ---
@@ -228,7 +229,7 @@ Escalation Level 2: Second escalation (exceeds max_hours * 2: high=96h, medium=1
 Escalation Level 3+: Further tier escalation (exceeds max_hours * (level + 1))
 ```
 
-**Query**: Escalated complaints can be in any state (registered, assigned, in_progress)
+MySQL uses completed hours and a strict greater-than comparison. A high-priority complaint first qualifies at 49 completed hours and qualifies again at 97. The next scheduled check can advance one level. A complaint retains its escalation history after resolution.
 
 ---
 
@@ -248,7 +249,7 @@ CREATE TABLE status_history (
 );
 ```
 
-**Automatic Logging**: `trg_complaint_after_update` creates history entries. The stored procedures publish the acting user and remarks in session variables (`@actor_user_id`, `@status_remarks`), which the trigger reads, so each row names the real actor and is never edited afterwards.
+The insert trigger records registration. The update trigger logs status changes using the actor and remarks supplied by the procedure. Reassignment without a status change and escalation can also create history rows.
 
 ---
 
@@ -283,7 +284,7 @@ Total: 58 hours
 1. registered        (Reporter creates, priority=high) t=0h
 2. assigned          (Admin assigns)                    t=1h
 3. in_progress       (Staff starts)                     t=6h
-4. [ESCALATED to level 1]                              t=48h (exceeds max_hours*(0+1) = 48h for high)
+4. [ESCALATED to level 1]                              t=49h (first eligible check for high priority)
 5. resolved          (Staff finally completes)          t=52h
 6. closed            (Reporter accepts)                 t=54h
 Total: 54 hours, escalation level: 1
@@ -307,7 +308,7 @@ Total: 54 hours, escalation level: 1
 
 **State Metadata**:
 - `complaint.created_at` - Entry into system
-- `complaint.updated_at` - Last state change
+- `complaint.updated_at` - Last row update, including priority or escalation changes
 - `complaint.closed_at` - Entry into terminal state
 - `assignment.assigned_at` - Entry into assigned state
 - `feedback.given_at` - Transition to closed/reopened
@@ -323,16 +324,26 @@ FROM complaint
 GROUP BY status;
 ```
 
-### 2. Average Time Per State
+### 2. Average duration of completed state visits
+
+Exclude same-state log entries before finding the next transition. Each return to a state starts a new visit. The final visit has no end time and is excluded from the average.
+
 ```sql
-SELECT 
-    new_status,
-    AVG(TIMESTAMPDIFF(HOUR, LAG(changed_at) OVER (PARTITION BY complaint_id ORDER BY changed_at), changed_at)) as avg_hours
-FROM status_history
+WITH visits AS (
+    SELECT new_status, changed_at,
+           LEAD(changed_at) OVER (
+               PARTITION BY complaint_id ORDER BY changed_at, history_id
+           ) AS ended_at
+    FROM status_history
+    WHERE old_status IS NULL OR old_status <> new_status
+)
+SELECT new_status, AVG(TIMESTAMPDIFF(SECOND, changed_at, ended_at)) / 3600 AS avg_hours
+FROM visits
+WHERE ended_at IS NOT NULL
 GROUP BY new_status;
 ```
 
-### 3. Reopened Complaints (Quality Issues)
+### 3. Currently reopened complaints and low-rated closures
 ```sql
 SELECT c.complaint_id, c.description, f.rating, f.comment
 FROM complaint c

@@ -29,7 +29,20 @@ Open two MySQL windows side by side:
 & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u app_user -p campus_complaint_db
 ```
 
-Also have open: `docs/er_diagram.png` (or the diagram in `docs/er_diagram.md`), and the app on the login screen.
+Open the [ER diagram](../report/figures/fig3_er.png), [slides](../report/409,411.pptx) and the app login screen. Use the Level 2 diagrams to explain [registration](../report/figures/dfd_level2_register.png) and [assignment](../report/figures/dfd_level2_assign.png).
+
+### Follow one complaint across both databases
+
+In a separate PowerShell window at the repository root, start `.\watch_db.ps1`. Follow the complaint ID across the complaint, history and assignment tables as Person A updates the app. The display refreshes every three seconds. Press Ctrl+C to stop.
+
+Use the actual ID in place of 65 below. The first command shows recent documents across all four collections. The second filters by ID.
+
+```powershell
+.\backend\venv\Scripts\python.exe scripts\mongo_tools.py show
+.\backend\venv\Scripts\python.exe scripts\mongo_tools.py show 65
+```
+
+NLP suggestions run before registration and can have a null complaint ID. Look for them in the unfiltered output. Activity logs match by entity ID, so check the entity type too.
 
 **Demo accounts** (password `password123`): student `rahul.k@rvce.edu.in`, authority `hod.cse@rvce.edu.in`, staff `ramesh.m@rvce.edu.in`.
 
@@ -179,7 +192,7 @@ WHERE status = 'assigned' AND priority = 'high' ORDER BY created_at;
 ### Normalization and schema
 
 **Q1. Why is your schema in 3NF?**
-1NF: all values are atomic and repeating groups (photos, assets, status changes) moved out. 2NF: every table has a single-column primary key, so partial dependency is impossible. 3NF: no non-key attribute depends on another non-key attribute. For example, `complaint` stores `room_id` but not floor or building, because those depend on `room_id`, not on `complaint_id`.
+1NF: all values are atomic and repeating groups (photos, assets, status changes) moved out. 2NF: check every candidate key for partial dependencies. For example, a room number identifies a room only together with its floor. 3NF: no non-key attribute depends on another non-key attribute. For example, `complaint` stores `room_id` but not floor or building, because those depend on `room_id`, not on `complaint_id`.
 
 **Q2. Give the functional dependencies for one example.**
 Starting from one flat complaint record: `complaint_id -> description, priority, status, reporter_id, room_id, asset_id, category_id`. `reporter_id -> name, email, identifier, role_id`. `room_id -> floor_id, room_no, name, type`. `floor_id -> building_id, floor_no`. `building_id -> name, total_floors`. The chain `complaint_id -> room_id -> floor_id -> building_id` is what would be a transitive dependency if they were kept in one table, so each became its own table.
@@ -208,7 +221,7 @@ Starting from one flat complaint record: `complaint_id -> description, priority,
 Yes, in a sense. Both could be derived from `status_history` and `escalation_log`. This doesn't break 3NF, since each still depends only on the primary key, but it is deliberate stored derived data. We keep them for fast, indexed lookups, and triggers and procedures keep them in step. `building.total_floors` is similar, and is not kept in sync automatically.
 
 **Q6. Is the schema in BCNF?**
-It appears so: the only other determinants are declared candidate keys such as `users.email` and `(building_id, floor_no)`. We aimed for 3NF and have not formally proved anything higher.
+The design targets 3NF. A BCNF claim would require checking every nontrivial dependency against the candidate keys, including dependencies involving optional asset references.
 
 **Q7. Why surrogate keys rather than natural keys?**
 Natural keys such as email or room number can change, and would be copied into every referencing table. Surrogates are stable and compact. The natural candidates are still enforced with UNIQUE constraints.
@@ -242,7 +255,7 @@ registered to assigned; assigned to in_progress; in_progress to resolved or assi
 ### Event and escalation
 
 **Q16. What's the escalation formula?**
-A complaint not yet resolved or closed escalates when `TIMESTAMPDIFF(HOUR, created_at, NOW()) > max_hours * (escalation_level + 1)`, and that level isn't in `escalation_log` already. With high = 48 hours: level 1 after 48, level 2 after 96, level 3 after 144.
+A complaint not yet resolved or closed escalates when `TIMESTAMPDIFF(HOUR, created_at, NOW()) > max_hours * (escalation_level + 1)`, and that level isn't in `escalation_log` already. With high = 48 hours: level 1 at 49 completed hours, level 2 at 97 and level 3 at 145, subject to the next scheduler run.
 
 **Q17. How does the event work?**
 `evt_escalation_check` runs every 30 minutes and calls `run_escalation_check()`. It needs `event_scheduler = ON`, which `start_all.ps1` checks and sets with `SET PERSIST`, so it survives a restart. The procedure uses a cursor over overdue complaints, and for each one raises the level and writes to `escalation_log`, `status_history` and `audit_log`, all inside one transaction.
@@ -351,7 +364,7 @@ No. It's all synthetic: the category data came from a template script, and the p
 | "The training data is real complaints" | "All training data is synthetic." |
 | "Fully secure" or "production ready" | "We tested specific attacks and fixed what we found. It's a course project on HTTP." |
 | "Passwords can't be cracked" | "They're salted bcrypt hashes, which makes cracking slow." |
-| "The system is in 5NF" | "It's in 3NF, which was our goal. It appears to be in BCNF." |
+| "The system is in 5NF" | "We designed for 3NF and documented the dependencies and trade-offs." |
 | "No redundancy at all" | "`status` and `escalation_level` are deliberately stored derived values." |
 | "Escalates to the department HOD" | "To the authority responsible for the building. There's no department table." |
 | "Logs every API request" | "Logs key actions." |

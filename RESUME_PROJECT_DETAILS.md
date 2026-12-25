@@ -14,15 +14,15 @@ A full-stack, mobile-first system for reporting and resolving campus facility co
 - **Type:** Academic course project (Experiential Learning)
 - **Duration:** Fill in (e.g. Aug 2026 to Nov 2026)
 - **Team / role:** Fill in (e.g. "Team of N; I built the database layer, backend and Android app")
-- **Link:** Fill in your GitHub URL, if the repository is public
+- **Link:** [GitHub repository](https://github.com/Jhenkar-HN/Smart-Complaint-Management-System)
 
 ## 3. Tech stack (for a "Tech:" line)
 
-Flutter (Dart, Provider), FastAPI (Python 3.11), MySQL 8, MongoDB, scikit-learn (TF-IDF + Logistic Regression), RapidFuzz, JWT, bcrypt, Firebase Cloud Messaging (wired in but not yet configured), pytest, PowerShell automation
+Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn (TF-IDF + Logistic Regression), RapidFuzz, JWT, bcrypt, Firebase Cloud Messaging (wired in but not yet configured), pytest, PowerShell automation
 
 **Keywords for ATS:** REST API, relational database design, ER modelling, normalization (3NF), stored procedures, triggers, event scheduler, views, indexing, query optimization (EXPLAIN), ACID transactions, role-based access control (RBAC), JWT authentication, NoSQL, polyglot persistence, NLP, text classification, mobile app development, Android, unit testing, end-to-end testing
 
-## 4. Numbers you can quote (all verified)
+## 4. Project metrics and [recorded test results](docs/test_report.md)
 
 | What | Figure |
 |---|---|
@@ -33,7 +33,7 @@ Flutter (Dart, Provider), FastAPI (Python 3.11), MySQL 8, MongoDB, scikit-learn 
 | Named indexes, checked with EXPLAIN | **27** |
 | Scheduled event | Auto-escalates overdue complaints **every 30 minutes** |
 | MongoDB collections (activity logs, photo metadata, notifications, NLP results) | **4** |
-| REST API endpoints (9 routers) | **43** |
+| HTTP operations (8 routers plus the root and health routes, including upload aliases) | **43** |
 | User roles with RBAC | **5** (Student, Faculty, Maintenance Staff, Authority/HOD, Admin) |
 | Flutter app screens | **8** (login, register, home, create complaint, complaint detail, notifications, analytics dashboard, admin management) |
 | Seeded campus model | 3 buildings, **67 rooms**, **1,475 assets**, 64 demo complaints |
@@ -56,7 +56,8 @@ Flutter (Dart, Provider), FastAPI (Python 3.11), MySQL 8, MongoDB, scikit-learn 
 - **Full audit trail:** a history table in MySQL, written by triggers, plus activity logs in MongoDB.
 - **Security:** JWT auth, bcrypt password hashing, parameterized queries only, input validation, rate limiting of failed logins, and least-privilege database accounts. The app's DB user cannot run a direct UPDATE on complaints and must go through stored procedures.
 - **Operations:** one-command start and stop scripts, plus demo reset, backup and restore scripts.
-- **Robust mobile client:** handles an unreachable server and offline states, and its layouts were tested on narrow phone screens.
+- **Demo tooling:** [PowerShell monitoring](watch_db.ps1) follows complaint, assignment and history rows in MySQL. The [MongoDB helper](scripts/mongo_tools.py) displays recent documents and supports filtering by ID.
+- **Mobile client:** handles an unreachable server and offline states, and its layouts were tested on narrow phone screens.
 
 ## 6. Engineering decisions worth mentioning
 

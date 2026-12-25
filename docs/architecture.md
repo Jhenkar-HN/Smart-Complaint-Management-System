@@ -6,13 +6,17 @@
 
 ## Architecture Overview
 
+[Architecture diagram](../report/figures/fig1_architecture.png) · [Mobile setup](../mobile/README.md) · [Live database demo](../README.md#live-database-demo)
+
+The [registration DFD](../report/figures/dfd_level2_register.png) follows the reporter's input through validation and storage. The [assignment DFD](../report/figures/dfd_level2_assign.png) shows how an authority allocates work. See the [lifecycle](lifecycle.md) for the allowed transitions.
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        PRESENTATION LAYER                        │
 │                                                                   │
 │  ┌─────────────────────────────────────────────────────────┐   │
 │  │              Flutter Mobile Application                  │   │
-│  │  • Android (iOS-ready)                                   │   │
+│  │  • Android and web                                       │   │
 │  │  • Provider State Management                             │   │
 │  │  • Role-based UI (Student/Faculty/Staff/Authority/Admin) │   │
 │  │  • Image Picker, Charts (fl_chart), FCM                  │   │
@@ -33,8 +37,8 @@
 │  └─────────────────────────────────────────────────────────┘   │
 │                              ↓                                   │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │ 7 Routers: Auth, Campus, Complaints, Analytics,         │   │
-│  │            NLP, Notifications, Admin                    │   │
+│  │ 8 Routers: Auth, Campus, Complaints, Analytics,         │   │
+│  │            NLP, Notifications, Admin, Files             │   │
 │  └─────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
                     ↓                           ↓
@@ -101,19 +105,18 @@
 - Home (My Complaints list)
 - Create Complaint (cascading dropdowns, photo, NLP suggest)
 - Complaint Detail (timeline, photos, feedback)
-- Feedback screen (rating, accept/reject)
+- Feedback dialog in complaint detail (rating and acceptance decision)
 
 *Maintenance Staff:*
 - Assigned Complaints list
 - Update Status (remarks, completion photo)
-- Workload dashboard
 
 *Authority/Admin:*
 - All Complaints (filters)
 - Assign/Reassign complaints
-- Analytics Dashboard (charts)
+- Analytics dashboard with workload, room and building counts, and recurring faults. The Recurring Faults heading wraps on narrow phones.
 - Escalated Complaints view
-- User Management (admin)
+- User, room and asset management (admin)
 
 ### 2. API Layer: FastAPI
 
@@ -133,7 +136,9 @@
 5. Client includes token in Authorization header for protected routes
 6. Dependency validates token, checks role permissions
 
-**Endpoints:**
+**HTTP operations**
+
+The eight routers register 41 operations, including two alternative photo upload paths. The application also serves `/` and `/health`. See the [local OpenAPI documentation](http://localhost:8000/docs) while the API is running.
 
 *Authentication (`/auth`):*
 - `POST /auth/register` - Self-registration (student and faculty only)
@@ -143,13 +148,13 @@
 - `DELETE /auth/device-token` - Remove token on logout
 
 *Campus Data (`/campus`):*
-- `GET /buildings` - List all buildings
-- `GET /buildings/{id}/floors` - Floors in a building
-- `GET /floors/{id}/rooms` - Rooms on a floor
-- `GET /rooms/{id}/assets` - Assets in a room
+- `GET /campus/buildings` - List all buildings
+- `GET /campus/buildings/{id}/floors` - Floors in a building
+- `GET /campus/floors/{id}/rooms` - Rooms on a floor
+- `GET /campus/rooms/{id}/assets` - Assets in a room
 
 *Complaints (`/complaints`):*
-- `POST /complaints` - Create (with optional photo)
+- `POST /complaints` - Create a complaint. The mobile app uploads an optional photo separately.
 - `GET /complaints` - List (filtered by role)
 - `GET /complaints/{id}` - Detailed view with history & photos
 - `POST /complaints/{id}/assign` - Assign to staff (admin/authority)
@@ -158,6 +163,8 @@
 - `POST /complaints/{id}/feedback` - Submit feedback (reporter)
 - `POST /complaints/{id}/photos` - Upload report or completion photo (anyone who can see the complaint; completion photos only by assigned staff/authority/admin)
 - `POST /complaints/{id}/completion-photo` - Upload completion photo (assigned staff/authority/admin)
+
+- `POST /complaints/upload-photo/{id}` and `POST /complaints/{id}/upload-photo` accept the same multipart upload as `/complaints/{id}/photos`.
 
 *Files:*
 - `GET /uploads/{filename}` - Download a photo (requires a token and access to its complaint)
@@ -204,7 +211,7 @@
 - Input sanitization: Pydantic validators
 
 **Notification Service:**
-- **Interface**: `Notifier` abstract class in `app/services/notifier.py`
+- **Interface**: `Notifier` abstract class in `backend/app/services/notifier.py`
 - **Implementations**:
   - `FirebaseNotifier`: FCM push, used only when `FIREBASE_CREDENTIALS_PATH` is set
   - `LogNotifier`: Default. No push is sent; the MongoDB in-app list is the only channel
@@ -231,7 +238,7 @@
 
 **Schema Design:**
 - 16 tables in Third Normal Form (3NF) (plus 4 MongoDB collections)
-- Surrogate keys (INT AUTO_INCREMENT)
+- 14 auto-increment keys, a shared faculty/user key and a priority key for escalation policy
 - Foreign keys with referential integrity
 - Check constraints, unique constraints
 - ENUMs for fixed value sets
@@ -265,11 +272,10 @@
 8. `complaints_per_room` - Total and open complaints per room
 
 **Indexes (27 named indexes in `sql/indexes.sql`):**
-- Foreign keys: complaint(room_id, asset_id, reporter_id)
-- Status queries: complaint(status, priority, created_at)
-- Assignment queries: assignment(staff_id, complaint_id, is_active)
-- History queries: status_history(complaint_id, changed_at)
-- Composite: complaint(status, priority, created_at) for escalation
+- Separate indexes cover complaint room, asset and reporter IDs.
+- Assignment has separate indexes for staff ID, complaint ID and active status.
+- History has separate indexes for complaint ID and change time.
+- Composite indexes cover `complaint(status, priority, created_at)` and `audit_log(entity, entity_id)`. See [all index definitions](../sql/indexes.sql).
 
 **Transaction Management:**
 - Stored procedures use START TRANSACTION ... COMMIT/ROLLBACK
@@ -295,7 +301,7 @@
 
 3. **notification_log**: Notification history
    - Fields: user_id, complaint_id, title, message, type, read, ts
-   - Indexes: user_id, complaint_id, ts, (user_id, ts)
+   - Indexes: user_id, complaint_id, ts, (user_id, ts) and a sparse escalation_id index
 
 4. **nlp_results**: AI predictions
    - Fields: user_id, complaint_id (null: suggestions run before the complaint exists), text, predicted_category, confidence, suggested_priority, detected_room, detected_asset, ts
@@ -306,7 +312,7 @@
 - High write throughput for activity logging
 - Metadata that doesn't require joins
 - Optional/experimental features (NLP results)
-- System continues working if MongoDB is down
+- Core MySQL workflows remain available during a MongoDB outage. Notification history needs MongoDB.
 
 ### 5. File Storage
 
@@ -329,42 +335,17 @@
 ### Example 1: Create Complaint with Photo
 
 ```
-1. User (Student) → Mobile App
-   - Select Building → Floor → Room → Asset
-   - Write description, select priority
-   - Take photo
-   - Submit
-
-2. Mobile App → API
-   - POST /complaints (JSON: room_id, asset_id, category, description, priority)
-   - Headers: Authorization: Bearer <jwt_token>
-   - Then POST /complaints/upload-photo/{id} (multipart) if a photo was chosen
-
-3. API → Business Logic
-   - Validate JWT (get user_id, role from MySQL)
-   - Validate input (Pydantic)
-   - Validate photo (extension, magic bytes, size)
-
-4. API → MySQL
-   - INSERT INTO complaint (reporter_id, room_id, asset_id, ...)
-   - Trigger: trg_complaint_validate_asset → asset must be in the room
-   - Trigger: trg_complaint_after_insert → INSERT status_history
-   - Trigger: trg_complaint_mark_asset_faulty → UPDATE asset SET working_status='faulty'
-   - COMMIT
-
-5. API → File System
-   - Generate UUID filename
-   - Save file to backend/uploads/
-
-6. API → MongoDB
-   - INSERT INTO attachment_metadata (complaint_id, filename, ...)
-
-7. API → Mobile App
-   - Response: 201 Created, complaint details (JSON)
-
-8. Mobile App → User
-   - Show success message
-   - Navigate to complaint detail screen
+1. The reporter selects a room and optionally an asset and photo.
+2. Flutter sends POST /complaints with the room, optional asset, category,
+   description and priority. The API checks the token and validates the input.
+3. MySQL checks that the asset belongs to the room, inserts the complaint,
+   records the initial status and marks the selected asset faulty.
+4. The API returns 201 with the complaint ID after commit.
+5. If the reporter selected a photo, Flutter sends a separate multipart
+   POST /complaints/upload-photo/{id}?photo_type=report.
+6. The server checks access, file type and size, saves the file under
+   backend/uploads/ and records metadata with a local fallback.
+   A failed upload leaves the committed complaint in place.
 ```
 
 ### Example 2: Automatic Escalation
@@ -413,7 +394,7 @@
    - CALL close_complaint(complaint_id, user_id, rating, comment, accept)
    - Stored Procedure:
      - BEGIN TRANSACTION
-     - INSERT INTO feedback (complaint_id, rating, comment)
+     - Insert feedback or update the existing row on a later review
      - IF accept:
        - UPDATE complaint SET status='closed', closed_at=NOW()
        - Trigger: trg_complaint_restore_asset → UPDATE asset SET working_status='working' (if no other open complaints)
@@ -457,7 +438,7 @@
 ### SQL Injection Prevention
 - 100% parameterized queries
 - mysql.connector with %s placeholders
-- No f-strings or string concatenation in SQL
+- Bind user-supplied values separately from SQL clause construction
 
 ### File Upload Security
 - Extension whitelist (jpg, jpeg, png)
@@ -532,7 +513,7 @@ Cloud Provider (AWS/GCP/Azure)
 
 | Component | Technology | Justification |
 |-----------|-----------|---------------|
-| **Mobile** | Flutter | Cross-platform (Android/iOS), hot reload, rich UI, single codebase |
+| **Mobile** | Flutter | Android and browser clients share the same screens and API service |
 | **Backend** | FastAPI | Modern async framework, auto-docs, Pydantic validation, fast |
 | **MySQL** | 8.0 | ACID transactions, triggers/procedures, mature, course requirement |
 | **MongoDB** | 6.0 | Flexible schema for logs, high write throughput, optional features |

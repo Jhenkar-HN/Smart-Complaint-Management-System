@@ -126,33 +126,15 @@ After removing repeating groups, we have:
 
 ### Analysis
 
-Looking at our 1NF tables:
+Check all candidate keys in the [MySQL schema](../sql/schema.sql), including composite unique keys. A single-column surrogate primary key alone cannot establish 2NF.
 
-1. **COMPLAINT**: Primary key is complaint_id (single attribute), so no partial dependencies possible ✓
-2. **USERS**: Single-attribute PK ✓
-3. **BUILDING**: Single-attribute PK ✓
-4. **FLOOR**: Single-attribute PK ✓ (though we have a composite UNIQUE constraint on (building_id, floor_no))
-5. **ROOM**: Single-attribute PK ✓
-6. **ASSET**: Single-attribute PK ✓
-7. **ASSIGNMENT**: Single-attribute PK ✓
+| Relation | Composite candidate key | Dependency check |
+|---|---|---|
+| Floor | building_id, floor_no | The same floor number can occur in several buildings. The pair identifies the floor record. |
+| Room | floor_id, room_no | Room type and capacity describe the room identified by both values. |
+| Device token | user_id, token | The last update time records the association between a user and a device token. |
 
-### Composite Key Analysis
-
-For tables with composite keys or candidate keys:
-
-**ASSIGNMENT** could theoretically have a composite key (complaint_id, staff_id, assigned_at) for uniqueness, but we use a surrogate key (assignment_id) and add is_active flag. This design:
-- Eliminates partial dependencies
-- Supports reassignment history
-- Already in 2NF
-
-**FLOOR** has a composite unique constraint (building_id, floor_no) but uses floor_id as PK:
-- building_id → building properties (not in this table) ✓
-- floor_no depends on the full key (building_id, floor_no) ✓
-- Already in 2NF
-
-**ROOM** has a composite unique constraint (floor_id, room_no) but uses room_id as PK:
-- Similar reasoning as FLOOR
-- Already in 2NF
+Each assignment has its own ID. Reassignment preserves previous rows and marks earlier assignments inactive. The schema does not declare a unique key on complaint, staff and assignment time.
 
 ### Additional Tables for 2NF
 
@@ -179,10 +161,7 @@ We need to separate some attributes that were overlooked:
 
 ### 2NF Result
 
-All tables now have:
-1. Single-attribute primary keys (surrogate keys)
-2. No partial dependencies
-3. All non-key attributes depend on the entire primary key
+The model keeps building properties in Building, floor properties in Floor and room properties in Room. This avoids repeating details that depend on only part of a composite key.
 
 ---
 
@@ -199,9 +178,7 @@ Let's examine each table:
 #### COMPLAINT
 - complaint_id → room_id, and room_id → floor_id → building_id
 
-COMPLAINT stores only room_id. It does not store floor_id or building_id, because those would depend on room_id, which is not a key of COMPLAINT, and that would be a transitive dependency. They are reached with joins instead (`complaint_detail_v` does this).
-
-**Verdict**: No violation.
+The complaint records the room even when no asset is involved. The [detail view](../sql/views.sql) joins room to floor and building. If a reporter selects an asset, the [insert trigger](../sql/triggers.sql) checks that it belongs to that room. This optional asset reference adds a consistency rule to the design.
 
 #### USERS
 - user_id → role_id → role_name
@@ -295,7 +272,7 @@ Direct relationships, no transitive dependencies.
 15. **escalation_log** (escalation_id, complaint_id, level, escalated_at, escalated_to)
 16. **audit_log** (audit_id, user_id, action, entity, entity_id, at)
 
-### MongoDB Collections (Non-relational, but normalized concepts)
+### MongoDB collections outside the relational schema
 
 17. **activity_logs** (user_id, action, entity, entity_id, details, ts)
 18. **attachment_metadata** (complaint_id, kind, filename, original_name, size, mime, storage_path, uploaded_by, ts)
@@ -338,22 +315,14 @@ Direct relationships, no transitive dependencies.
 
 ---
 
-## Verification: Is the Schema in 3NF?
+## Normalization scope
 
-✅ **1NF**: All tables have atomic values, no repeating groups, unique primary keys  
-✅ **2NF**: No partial dependencies (all PKs are single attributes)  
-✅ **3NF**: No transitive dependencies (all non-key attributes depend only on the PK)  
-
-### Beyond 3NF
-
-The project targets 3NF. The tables also look to be in BCNF, because the only non-primary determinants are declared candidate keys (`users.email`, `users.identifier`, `(building_id, floor_no)`, `(floor_id, room_no)`, `feedback.complaint_id`). We have not formally proved 4NF or 5NF and do not claim them.
-
----
+The design targets 3NF. The decomposition separates repeating groups, checks composite candidate keys and moves descriptive attributes such as role names into their own relations. The [ER model](er_diagram.md) documents the keys and deletion rules. The optional asset relationship and stored summaries require consistency checks. A formal BCNF proof would require the full set of functional dependencies.
 
 ## Trade-offs and Practical Considerations
 
 ### Deliberately Stored Derived Values
-These do not break 3NF (each still depends only on its own primary key), but they could be computed from other tables and are kept for practical reasons:
+The implementation retains selected values for direct lookup:
 - `complaint.status` is the latest `status_history.new_status`. Kept so the current state is a fast indexed lookup, and triggers maintain the history alongside it.
 - `complaint.escalation_level` is the highest `escalation_log.level`. Kept because the escalation formula reads it for every open complaint.
 - `building.total_floors` could be counted from `floor`. It is seed data describing the building and is not kept in sync automatically.
@@ -370,4 +339,4 @@ These views provide query convenience without compromising normalization.
 
 ---
 
-**Conclusion**: The database schema is fully normalized to 3NF, eliminating redundancy while maintaining efficient query performance through proper indexing and strategic use of views.
+For a working example, [follow an assignment](../report/figures/dfd_level2_assign.png) and compare the current complaint row with its assignment and status history in the [database demo](../README.md#live-database-demo).

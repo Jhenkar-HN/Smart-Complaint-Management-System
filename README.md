@@ -9,8 +9,8 @@ A mobile-first complaint management system for campus facilities with a database
 
 | Material | Files |
 |---|---|
-| Final report | [PDF](report/DBMS_Project_Report_Smart_Campus.pdf) · [Word](report/DBMS_Project_Report_Smart_Campus.docx) · [Word without page breaks](report/DBMS_Project_Report_Smart_Campus_NoBreaks.docx) |
-| Synopsis | [Updated synopsis](report/Synopsis_Updated.docx) · [Revised synopsis](Synopsis_Revised.docx) |
+| Final report | [PDF](report/DBMS_Project_Report_Smart_Campus.pdf) · [Submission PDF](report/409,411.pdf) · [Word](report/DBMS_Project_Report_Smart_Campus.docx) · [Word without page breaks](report/DBMS_Project_Report_Smart_Campus_NoBreaks.docx) |
+| Synopsis | [Updated synopsis](report/Synopsis_Updated.docx) · [Synopsis PDF](report/SYn/409,411.pdf) · [Earlier proposal](Synopsis_Revised.docx) |
 | Presentation | [PowerPoint slides](report/409,411.pptx) |
 | Design | [Architecture](report/figures/fig1_architecture.png) · [Methodology](report/figures/fig2_methodology.png) · [ER diagram](report/figures/fig3_er.png) |
 | Level 2 data flow diagrams | [Complaint registration](report/figures/dfd_level2_register.png) · [Staff assignment](report/figures/dfd_level2_assign.png) |
@@ -106,11 +106,13 @@ We provide turnkey PowerShell scripts that manage the entire service stack:
   - **Classroom Building**, 5 floors: Classroom 001 to 004 on the ground floor, 101 to 104 on the 1st, and so on up to 401 to 404 on the 4th.
   - **Laboratory Building**, 3 floors, from the college's lab table: Lab 1 to Lab 4 on the ground floor, Lab 5 to Lab 10 on the 1st, and Lab 11 to Lab 14 plus PG Lab 15 and PG Lab 16 on the 2nd. Labs are named by number, as the table gives no subjects.
   - **Staff Room Building**, 4 floors: HOD Office and Office Room (room type `office`) on the ground floor, and one Staff Room on each of the 1st, 2nd and 3rd floors.
-- **Seeded dates are relative to the reset.** Resolved and closed complaints are historical. Open complaints are created 1 to 6 hours before the reset, except #60, #61 and #62, which are high priority and 72 hours old so that escalation has something to show. The event escalates those three to level 1 on its next run and then adds nothing until 24 hours after the reset, when they reach level 2. The other high-priority complaints start escalating 48 hours after the reset, so reset shortly before a demo.
+- **Seeded dates are relative to the reset.** Resolved and closed complaints are historical. Open complaints are created 1 to 6 hours before the reset, except #60, #61 and #62, which are high priority and 72 hours old so that escalation has something to show. The next check escalates those three to level 1. MySQL compares completed hours using a strict greater-than test. High-priority complaints qualify at 49 hours for level 1 and 97 hours for level 2. The three seeded cases therefore qualify for level 2 about 25 hours after reset.
 - **Backups** contain `mysql.sql` (`mysqldump --routines --triggers --events`), MongoDB data (`mongodump` if installed, otherwise a Python JSON export) and the photos. The `backups\` folder is gitignored because it holds password hashes.
 - **What has been tested:** reset, rebuild, and a full backup, reset and restore round trip, with identical table counts, complaint checksums, MongoDB documents and photos afterwards. The `mongod` Windows service branch of `start_all.ps1` and the `mongodump`/`mongorestore` branches have **not** been run, because neither is installed on the development laptop.
 
 ### Demo-Day Checklist
+
+See the [mobile setup guide](mobile/README.md), [system architecture](docs/architecture.md) and [complaint lifecycle](docs/lifecycle.md).
 
 **The day before**
 - [ ] Run `.\backup.ps1` and copy the newest `backups\` folder to a USB drive.
@@ -329,7 +331,7 @@ flutter run -d android
 
 #### Android SDK Setup & Building the APK
 
-**Status:** the debug APK builds on the development machine (about 155 MB) and has been driven through the main flows on an Android emulator (API 37). See section 9 of `docs/test_report.md`. It has not yet been confirmed on a physical phone.
+**Status:** the debug APK builds on the development machine (about 155 MB) and has been driven through the main flows on an Android emulator (API 37). See section 9 of `docs/test_report.md`. The recorded end-to-end device run used the emulator. A later phone layout issue led to the [Recurring Faults regression test](mobile/test/narrow_screens_test.dart).
 
 To build it on another machine:
 

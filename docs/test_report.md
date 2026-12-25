@@ -8,6 +8,12 @@ The summary below comes from commands run on November 7. The database had been r
 
 ---
 
+## Changes since the recorded run
+
+The [narrow-screen test](../mobile/test/narrow_screens_test.dart) now scrolls to the Recurring Faults card. The Android app also has a Smart Campus launcher icon. The [live database demo](../README.md#live-database-demo) explains how to inspect MySQL and MongoDB during the workflow. The [rendered ER diagram](../report/figures/fig3_er.png) is available alongside the report.
+
+The counts below describe the original run. To check the updated layout, run `flutter test test/narrow_screens_test.dart` from `mobile/`.
+
 ## 1. Summary
 
 | Check | Command | Result |
@@ -29,7 +35,6 @@ The summary below comes from commands run on November 7. The database had been r
 - **Full setup from a fresh clone.** A clone was checked for the files setup needs and for the absence of secrets, but the steps were not run from it on another machine.
 - **`mongod` Windows service branch** of `start_all.ps1`/`stop_all.ps1`, and **`mongodump`/`mongorestore`** branches of the backup scripts. Neither is installed here, so the code has not been run. The fallback paths were tested.
 - **Docker option.** Not run. As written, `app_user` is restricted to `localhost`, so an API outside the container would be refused.
-- **`docs/er_diagram.png`.** Not generated: no Mermaid renderer is installed here. `docs/er_diagram.md` gives the steps.
 
 ### Verified beyond the test suites
 - **The Flutter web build was run in a browser against the live API over the laptop's Wi-Fi IP (`10.245.15.197:8000`).** Checked: a wrong URL gives a clear error; the connection test works; the URL survives a reload; login works; a protected photo displays. Not a substitute for testing on a phone.
@@ -320,7 +325,7 @@ After `.\reset_demo.ps1` with the changed seed, the real event was watched at it
 
 The final reading, 90 seconds after the second firing, was unchanged. The log holds one level 1 row each for #64, #65 and #66. Before this change, the same event took complaints as far as level 6.
 
-**What this does not show:** the three overdue complaints reach level 2 at 24 hours after a reset, and other high-priority complaints begin escalating at 48 hours. That is correct behaviour, and the reason to reset shortly before a demo.
+The three seeded complaints start at 72 hours old. Level 2 requires more than 96 completed hours, so they become eligible 25 hours after reset. Other high-priority complaints become eligible at 49 completed hours of age. The scheduler checks every 30 minutes.
 
 ---
 
