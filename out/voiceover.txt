@@ -1,0 +1,30 @@
+Smart Campus | Optional voiceover | 78 seconds
+Times are minutes:seconds. Start each line at the first time shown.
+
+00:00–00:03  The projector’s sparking! Who do you tell?
+
+00:03–00:07  Smart Campus connects five roles and records every step.
+
+00:07–00:16  Rahul signs in. He types what happened in Classroom 101, then taps AI Detect.
+
+00:16–00:23  The AI suggests equipment. Sparks mean high priority. Rahul can change both suggestions.
+
+00:23–00:29  He picks the location and projector, adds a photo, and submits. FastAPI checks his identity and role.
+
+00:29–00:35  MySQL checks the room, records ticket sixty-five, and marks the projector faulty. MongoDB stores the photo details.
+
+00:35–00:40  The HOD assigns Ramesh. A stored procedure checks his role and saves the assignment.
+
+00:40–00:44  Both get in-app notifications. The app can’t edit complaints directly.
+
+00:44–00:50  Ramesh starts work, repairs the projector, and adds a photo. A trigger blocks skipped steps.
+
+00:50–00:56  Rahul gives five stars and closes the ticket. With no other open complaints, the projector returns to service.
+
+00:56–01:02  What if nobody acts? MySQL checks every half hour. Overdue tickets escalate to the HOD.
+
+01:02–01:10  MySQL keeps the official complaint history across linked tables. MongoDB stores activity logs, photo details, notifications, and AI results.
+
+01:10–01:14  Faculty track their labs. Admins manage users, rooms, and equipment.
+
+01:14–01:18  Smart Campus. From complaint to closed, every step tracked.
