@@ -1,16 +1,15 @@
 """
 NLP Model Evaluation Script
-Evaluates TF-IDF + Logistic Regression model on held-out split and realistic sample benchmarks.
+Evaluates category and priority models on held-out splits and sample benchmarks.
 Reports accuracy, per-class precision/recall, confusion matrix, and sample-level metric breakdowns.
 """
 
 import os
 import sys
-import pickle
 import pandas as pd
 import numpy as np
 from rapidfuzz import fuzz, process
-from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 # Ensure backend directory is in python path
@@ -22,9 +21,10 @@ if backend_dir not in sys.path:
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
+from nlp.category import clean_category_text, load_category, split_category_data
 from nlp.predict import suggest_complaint_details, load_model, has_safety_hazard, detect_priority_by_keywords
 from nlp.train_priority import (
-    PRIORITY_DATA_PATH, RANDOM_STATE, build_pipeline, choose_hyperparameters, load_data, split_data,
+    RANDOM_STATE, build_pipeline, choose_hyperparameters, load_data, split_data,
 )
 
 
@@ -48,28 +48,10 @@ def evaluate_held_out_split(data_path: str, model_dir: str):
     df = pd.read_csv(data_path)
     print(f"Dataset: {data_path} ({len(df)} total rows across {df['category'].nunique()} classes)")
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        df['text'], df['category'],
-        test_size=0.2,
-        random_state=42,
-        stratify=df['category']
-    )
-    print(f"Split sizes: Train={len(X_train)} ({len(X_train)/len(df)*100:.1f}%), Test={len(X_test)} ({len(X_test)/len(df)*100:.1f}%)")
-
-    vec_path = os.path.join(model_dir, "vectorizer.pkl")
-    clf_path = os.path.join(model_dir, "classifier.pkl")
-
-    if not os.path.exists(vec_path) or not os.path.exists(clf_path):
-        print(f"Error: Models not found in {model_dir}. Please train first.")
-        return None
-
-    with open(vec_path, 'rb') as f:
-        vectorizer = pickle.load(f)
-    with open(clf_path, 'rb') as f:
-        classifier = pickle.load(f)
-
-    X_test_vec = vectorizer.transform(X_test)
-    y_pred = classifier.predict(X_test_vec)
+    X_train, X_test, _, y_test = split_category_data(df)
+    print(f"Training rows including supplement: {len(X_train)}. Original test rows: {len(X_test)}")
+    classifier = load_category(model_dir)
+    y_pred = classifier.predict(X_test)
 
     acc = accuracy_score(y_test, y_pred)
     classes = classifier.classes_
@@ -133,14 +115,23 @@ def evaluate_priority_split():
 
 
 def check_for_leakage(samples: list):
-    """Report near-copies between the training file and the benchmark files, without printing them"""
-    train_texts = load_data()["text"].str.lower().tolist()
-    print("\nOverlap check (training rows vs benchmark rows, similarity >= 90):")
+    """Check each benchmark against the text used by each classifier."""
+    category_texts, _, _, _ = split_category_data(pd.read_csv(get_data_paths()[0]))
+    training = {
+        "category": (category_texts.map(clean_category_text).tolist(), clean_category_text),
+        "priority": (load_data()["text"].str.lower().tolist(), str.lower),
+    }
+    print("\nOverlap check (similarity >= 90):")
     for path in samples:
-        if os.path.exists(path):
-            bench = pd.read_csv(path)["text"].str.lower().tolist()
-            near = sum(1 for b in bench if process.extractOne(b, train_texts, scorer=fuzz.ratio, score_cutoff=90))
-            print(f"  {os.path.basename(path)}: {near} of {len(bench)} benchmark rows have a near-copy in training")
+        if not os.path.exists(path):
+            continue
+        bench = pd.read_csv(path)["text"]
+        for name, (texts, normalize) in training.items():
+            near = sum(
+                1 for text in bench
+                if process.extractOne(normalize(text), texts, scorer=fuzz.ratio, score_cutoff=90)
+            )
+            print(f"  {os.path.basename(path)}: {near} of {len(bench)} near-copies in {name} training")
 
 
 def evaluate_realistic_samples(samples_path: str):
@@ -272,7 +263,7 @@ def main():
     evaluate_realistic_samples(samples_path)
     if os.path.exists(holdout_path):
         print("\n" + "=" * 70)
-        print(" 3. UNBIASED FRESH HOLDOUT EVALUATION (tests/nlp_holdout.csv)")
+        print(" 3. SEPARATE HOLDOUT EVALUATION (tests/nlp_holdout.csv)")
         print("=" * 70)
         evaluate_realistic_samples(holdout_path)
 

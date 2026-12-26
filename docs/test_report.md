@@ -10,6 +10,22 @@ The summary below comes from commands run on November 7. The database had been r
 
 ## Changes since the recorded run
 
+### Category classifier follow-up
+
+The original 83-row test split stayed fixed. All 76 extra synthetic complaints went into training, bringing it to 408 rows. Each fold fitted its own word and character TF-IDF features. The winning model had the highest mean macro F1, giving each category equal weight.
+
+| Classifier | Five-fold accuracy | Five-fold macro F1 |
+|---|---:|---:|
+| Logistic Regression | 86.29% | 86.34% |
+| Complement Naive Bayes | 86.04% | 86.02% |
+| Calibrated linear SVM | 86.78% | 86.89% |
+
+The SVM classified 76/83 correctly (previously 69/83). The separate benchmark stayed at 28/30 and the development set at 29/30. Neither benchmark had a category training match at the 90% fuzzy similarity cutoff. These synthetic benchmarks have been inspected before, so a new real-world sample is needed to estimate deployment performance.
+
+“The projector in Classroom 201 is not working.” now yields Equipment at 80.2%, the same result as removing the location. Flutter applies a 60% review threshold as a UI policy. Targeted verification passed 25 NLP tests and all 49 Flutter tests.
+
+### Other updates
+
 The [narrow-screen test](../mobile/test/narrow_screens_test.dart) now scrolls to the Recurring Faults card. The Android app also has a Smart Campus launcher icon. The [live database demo](../README.md#live-database-demo) explains how to inspect MySQL and MongoDB during the workflow. The [rendered ER diagram](../report/figures/fig3_er.png) is available alongside the report.
 
 The counts below describe the original run. To check the updated layout, run `flutter test test/narrow_screens_test.dart` from `mobile/`.

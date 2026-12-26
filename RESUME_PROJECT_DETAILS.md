@@ -18,7 +18,7 @@ A full-stack, mobile-first system for reporting and resolving campus facility co
 
 ## 3. Tech stack (for a "Tech:" line)
 
-Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn (TF-IDF + Logistic Regression), RapidFuzz, JWT, bcrypt, Firebase Cloud Messaging (wired in but not yet configured), pytest, PowerShell automation
+Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn (TF-IDF, calibrated linear SVM and Logistic Regression), RapidFuzz, JWT, bcrypt, Firebase Cloud Messaging (wired in but not yet configured), pytest, PowerShell automation
 
 **Keywords for ATS:** REST API, relational database design, ER modelling, normalization (3NF), stored procedures, triggers, event scheduler, views, indexing, query optimization (EXPLAIN), ACID transactions, role-based access control (RBAC), JWT authentication, NoSQL, polyglot persistence, NLP, text classification, mobile app development, Android, unit testing, end-to-end testing
 
@@ -37,10 +37,10 @@ Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn
 | User roles with RBAC | **5** (Student, Faculty, Maintenance Staff, Authority/HOD, Admin) |
 | Flutter app screens | **8** (login, register, home, create complaint, complaint detail, notifications, analytics dashboard, admin management) |
 | Seeded campus model | 3 buildings, **67 rooms**, **1,475 assets**, 64 demo complaints |
-| Backend and database tests (pytest) | **133 passing** |
-| Flutter tests (`flutter analyze` clean) | **47 passing** |
+| Backend and database tests (pytest) | **133 passed in the original run**, 25 NLP tests passed in the follow-up |
+| Flutter tests (`flutter analyze` clean) | **49 passing** |
 | Live end-to-end test suite against the running API | All checks passing |
-| NLP category accuracy | **93.3%** on an independent hold-out (30 rows); 83.1% on a held-out split (83 rows) |
+| NLP category accuracy | **93.3%** on an independent hold-out (30 rows); 91.57% on the original 83-row test split |
 | NLP asset detection | **93.3%** on the hold-out |
 | NLP priority accuracy | **63.3%** on the hold-out; 72.1% (± 4.3) with 5-fold cross-validation |
 | SQL code (schema, triggers, procedures, views, events, seed) | about 1,500 lines |
@@ -49,7 +49,7 @@ Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn
 
 - **Complaint lifecycle** enforced in the database: Registered → Assigned → In Progress → Resolved → Feedback → Closed or Reopened. Triggers reject invalid status jumps.
 - **Automatic escalation:** a MySQL Event Scheduler job finds overdue complaints every 30 minutes and escalates them to the HOD. The app is then notified.
-- **NLP "AI Detect":** the user types a complaint in plain English and the app suggests the category, priority, room and asset. TF-IDF + Logistic Regression classifies, and RapidFuzz fuzzy-matches room and asset names. Safety rules can only raise priority (e.g. "sparks" → high). The user can always change the suggestion.
+- **NLP "AI Detect":** the user types a complaint in plain English and the app suggests the category, priority, room and asset. A calibrated linear SVM predicts category from word and character TF-IDF. Logistic Regression suggests priority, and RapidFuzz fuzzy-matches room and asset names. Safety rules can only raise priority (e.g. "sparks" → high). The user can always change the suggestion.
 - **Role-based workflows:** students and faculty report and track complaints and give feedback. The HOD assigns work, watches escalations and views analytics. Maintenance staff update task status and upload completion photos. The admin manages users, rooms and assets.
 - **Analytics dashboard** built on SQL views: complaints per building and per room, average resolution time, staff workload, recurring faults per asset, and escalation count.
 - **Photo uploads** for reports and for completed work, with metadata kept in MongoDB.
@@ -72,14 +72,14 @@ Flutter (Dart, Provider), FastAPI (Python 3.11+), MySQL 8, MongoDB, scikit-learn
 - Built a full-stack campus complaint management system with a **Flutter** Android app, a **FastAPI** REST API (**43 endpoints**) and a **MySQL + MongoDB** data layer, serving **5 user roles** under role-based access control.
 - Designed a **16-table MySQL schema in 3NF** with **6 triggers, 5 stored procedures, 8 views and 27 indexes**, enforcing the complaint lifecycle and audit trail at the database level.
 - Automated SLA handling with a **MySQL Event Scheduler** job that escalates overdue complaints to the HOD **every 30 minutes**, with in-app notifications.
-- Built an **NLP module** (TF-IDF + Logistic Regression, RapidFuzz) that suggests complaint category and asset from free text with **93.3% accuracy** on an independent hold-out set.
+- Built an **NLP module** (TF-IDF, calibrated linear SVM and Logistic Regression, RapidFuzz) that suggests complaint category and asset from free text with **93.3% accuracy** on an independent hold-out set.
 - Hardened the system with **JWT + bcrypt** auth, parameterized SQL, login rate limiting and **least-privilege DB accounts** that can change complaints only through stored procedures.
-- Wrote **180 automated tests** (133 pytest backend/database tests, 47 Flutter tests) plus a live end-to-end suite, and scripted one-command startup, reset, backup and restore.
+- Wrote **automated tests** (including 25 NLP and 49 Flutter tests) plus a live end-to-end suite, and scripted one-command startup, reset, backup and restore.
 - Built an **analytics dashboard** on SQL views showing resolution time, staff workload, recurring asset faults and escalations per building.
 
 **Short version (2 bullets, for a crowded resume):**
 - Built a Flutter + FastAPI + MySQL/MongoDB campus complaint system with 5-role RBAC, a 16-table 3NF schema, 6 triggers, 5 stored procedures and auto-escalation run by the MySQL Event Scheduler.
-- Added an NLP module (TF-IDF + Logistic Regression) that suggests complaint category and asset with 93.3% hold-out accuracy; covered the system with 180 automated tests.
+- Added an NLP module (TF-IDF, calibrated linear SVM and Logistic Regression) that suggests complaint category and asset with 93.3% hold-out accuracy; covered the system with automated backend and Flutter tests.
 
 ## 8. Claims to avoid (they are not true yet)
 

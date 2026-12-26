@@ -1,6 +1,6 @@
 """
 NLP Module for complaint text analysis
-- Category classification using TF-IDF + Logistic Regression
+- Category classification using word and character TF-IDF
 - Priority detection using a TF-IDF + Logistic Regression model, with safety rules that can only
   raise the result to high (keyword rules alone are the fallback if the model file is missing)
 - Room and asset name fuzzy matching
@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 # Global model storage
 _classifier = None
-_vectorizer = None
 _priority_model = None
 
 
@@ -38,9 +37,9 @@ def _load_priority_model(model_path: str):
 
 def load_model(model_path: str = None):
     """Load trained NLP model"""
-    global _classifier, _vectorizer
+    global _classifier
 
-    if _classifier is not None and _vectorizer is not None and _priority_model is not None:
+    if _classifier is not None and _priority_model is not None:
         return
 
     if model_path is None:
@@ -51,29 +50,18 @@ def load_model(model_path: str = None):
         ]
         model_path = DEFAULT_MODEL_PATH
         for candidate in candidates:
-            if os.path.exists(os.path.join(candidate, "classifier.pkl")):
+            if any(os.path.isfile(os.path.join(candidate, name)) for name in ("category.pkl", "classifier.pkl")):
                 model_path = candidate
                 break
 
     _load_priority_model(model_path)
 
-    if _classifier is not None and _vectorizer is not None:
+    if _classifier is not None:
         return
 
     try:
-        vectorizer_path = os.path.join(model_path, "vectorizer.pkl")
-        classifier_path = os.path.join(model_path, "classifier.pkl")
-
-        if not os.path.exists(vectorizer_path) or not os.path.exists(classifier_path):
-            logger.warning("NLP models not found. Train models first with train.py")
-            return
-
-        with open(vectorizer_path, 'rb') as f:
-            _vectorizer = pickle.load(f)
-
-        with open(classifier_path, 'rb') as f:
-            _classifier = pickle.load(f)
-
+        from nlp.category import load_category
+        _classifier = load_category(model_path)
         logger.info("NLP models loaded successfully")
 
     except Exception as e:
@@ -84,7 +72,7 @@ def model_status() -> dict:
     """Which models are available (used by GET /nlp/health)"""
     load_model()
     return {
-        "category_model": _classifier is not None and _vectorizer is not None,
+        "category_model": _classifier is not None,
         "priority_model": _priority_model is not None,
     }
 
@@ -96,19 +84,13 @@ def predict_category(text: str) -> Tuple[str, float]:
     Returns:
         Tuple of (category_name, confidence)
     """
-    if _classifier is None or _vectorizer is None:
+    if _classifier is None:
         return "electrical", 0.0  # No model: confidence 0 says this is not a real prediction
 
     try:
-        # Vectorize text
-        X = _vectorizer.transform([text.lower()])
-
-        # Predict
-        prediction = _classifier.predict(X)[0]
-        probabilities = _classifier.predict_proba(X)[0]
-        confidence = float(np.max(probabilities))
-
-        return prediction, confidence
+        probabilities = _classifier.predict_proba([text.lower()])[0]
+        best = int(np.argmax(probabilities))
+        return str(_classifier.classes_[best]), float(probabilities[best])
 
     except Exception as e:
         logger.error(f"Error predicting category: {e}")

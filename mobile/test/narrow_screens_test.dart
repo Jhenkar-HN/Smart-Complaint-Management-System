@@ -94,7 +94,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _open(tester, const CreateComplaintScreen(), auth: _user('student'));
-    tester.takeException(); // Only the field's height matters at this size
+    expect(tester.takeException(), isNull);
 
     final roomField = find.byType(DropdownButtonFormField<Room>);
     final floorField = find.byType(DropdownButtonFormField<Floor>);

@@ -29,10 +29,23 @@ def setup_nlp_models():
 
 
 def test_model_files_exist():
-    """Test that serialized vectorizer and classifier files exist"""
-    model_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backend", "nlp", "models"))
-    assert os.path.exists(os.path.join(model_dir, "vectorizer.pkl")), "vectorizer.pkl missing"
-    assert os.path.exists(os.path.join(model_dir, "classifier.pkl")), "classifier.pkl missing"
+    assert predict.model_status()["category_model"]
+
+
+def test_projector_category_ignores_location():
+    plain = predict_category("The projector is not working.")
+    assert plain[0] == "equipment"
+    for location in ("Classroom 201", "Lab 12", "Room L102", "Staff Room 3"):
+        assert predict_category(f"The projector in {location} is not working.") == plain
+    assert predict_category("Power socket sparks when I plug in the projector")[0] == "electrical"
+
+
+def test_category_features_preserve_negation():
+    from nlp.category import clean_category_text
+
+    assert clean_category_text("Fan in Classroom 101 isn't working") == "fan is not working"
+    words = dict(predict._classifier["features"].transformer_list)["words"]
+    assert "not working" in words.build_analyzer()("not working")
 
 
 def test_predict_category_electrical():

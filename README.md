@@ -48,7 +48,7 @@ For a walkthrough, open the [viva guide](docs/viva_prep.md) and [watch the datab
 - **Backend**: Python 3.11+, FastAPI, Uvicorn
 - **MySQL 8.0**: System of record (3NF schema, triggers, procedures, events, views)
 - **MongoDB**: Activity logs, attachments, notifications, NLP results
-- **NLP**: scikit-learn (TF-IDF + Logistic Regression), rapidfuzz
+- **NLP**: scikit-learn (word and character TF-IDF, calibrated linear SVM, Logistic Regression), RapidFuzz
 - **Authentication**: JWT with bcrypt password hashing
 - **Security**: Parameterized queries, input validation, failed-login rate limiting, least-privilege DB accounts
 
@@ -435,7 +435,7 @@ mysql -u root -p campus_complaint_db < sql/demo_queries.sql
 ```
 
 ### Run Tests & Verification
-Run the automated tests (133 unit and integration tests, plus a live end-to-end suite covering all 5 roles, access control, the full lifecycle, reopening and escalation). They need the seeded database, so run `.\reset_demo.ps1` first if the data has changed:
+Run the automated tests (135 unit and integration tests, plus a live end-to-end suite covering all 5 roles, access control, the full lifecycle, reopening and escalation). They need the seeded database, so run `.\reset_demo.ps1` first if the data has changed:
 ```powershell
 # 1. Run full pytest suite
 & "backend\venv\Scripts\python.exe" -m pytest -v
@@ -492,7 +492,8 @@ Smart-Complaint-Management-System/
 │   ├── nlp/
 │   │   ├── train.py             # Trains the category and priority models
 │   │   ├── train_priority.py    # Priority classifier training
-│   │   ├── predict.py           # TF-IDF + LogisticRegression, safety rules, RapidFuzz
+│   │   ├── category.py          # Category preprocessing, cross-validation and model storage
+│   │   ├── predict.py           # Category and priority suggestions, safety rules, RapidFuzz
 │   │   ├── expand_dataset.py    # Training dataset generation (415 samples)
 │   │   └── evaluate.py          # Evaluation script (held-out & benchmarks)
 │   ├── uploads/                 # Photo storage
@@ -509,7 +510,8 @@ Smart-Complaint-Management-System/
 │   └── demo_queries.sql         # Viva demonstration queries
 ├── mobile/                      # Flutter mobile application
 ├── data/
-│   ├── complaints_labelled.csv  # Script-generated category training data (415 rows)
+│   ├── complaints_labelled.csv  # Original category dataset (415 rows)
+│   ├── category_supplement.csv  # 76 additional synthetic training examples
 │   └── priority_labelled.csv    # Priority training data (297 rows, synthetic)
 ├── docs/
 │   ├── er_diagram.md            # ER diagram with Mermaid
@@ -522,11 +524,11 @@ Smart-Complaint-Management-System/
 │   ├── test_api.py              # 15 FastAPI integration & security tests
 │   ├── test_audit_fixes.py      # 46 regression tests for audit findings
 │   ├── test_database.py         # 30 SQL procedure, trigger, & grant tests
-│   ├── test_nlp.py              # 23 NLP classifier & fuzzy matching tests
+│   ├── test_nlp.py              # 25 NLP classifier & fuzzy matching tests
 │   ├── test_notifications.py    # 19 push tests with a mocked Firebase client
 │   ├── e2e_live.py              # Live end-to-end integration test
 │   ├── nlp_samples.csv          # 30 development benchmark samples
-│   └── nlp_holdout.csv          # 30 fresh unbiased hold-out complaints
+│   └── nlp_holdout.csv          # 30 separate benchmark complaints
 ├── docker-compose.yml           # MySQL + MongoDB containers
 ├── .env.example                 # Environment template with placeholders
 └── README.md                    # Project documentation
@@ -568,18 +570,18 @@ Smart-Complaint-Management-System/
 ## 🤖 NLP Extension
 
 ### Features
-1. **Category Classification**: TF-IDF + Logistic Regression (6 categories)
+1. **Category Classification**: Word and character TF-IDF with a calibrated linear SVM (6 categories)
 2. **Priority Suggestion**: TF-IDF + Logistic Regression, plus safety rules that can only raise a result to high
 3. **Room/Asset Detection**: Fuzzy string matching with rapidfuzz
 
-These are suggestions: the user reviews them before submitting. Set `NLP_ENABLED=false` in `.env` to switch them off; complaints can still be filed by hand.
+For category prediction, the pipeline removes numbered room and floor references and keeps negations such as “not” and “without”. Room, asset and priority detection receive the original text. Below 60% category confidence, Flutter asks the reporter to confirm the suggestion or choose a category. A missing prediction requires manual selection. Higher-confidence suggestions remain editable. Set `NLP_ENABLED=false` in `.env` to switch them off; complaints can still be filed by hand.
 
 ### Honest accuracy (full detail in `docs/test_report.md`)
-| Metric | Fresh hold-out (`tests/nlp_holdout.csv`, 30 rows) |
+| Metric | Separate hold-out (`tests/nlp_holdout.csv`, 30 rows) |
 |---|---:|
 | Category | 93.3% (28/30) |
 | Priority | **63.3% (19/30), the same as before the classifier was added** |
-| Room | 100.0% (30/30) |
+| Room | 66.7% (20/30) |
 | Asset | 93.3% (28/30) |
 
 The priority classifier scored 80.0% on a held-out split of its own training file (the keyword rules scored 41.7% there), but did not raise the overall hold-out score. It catches more high and medium complaints and rates many low ones too high. All training data is synthetic.
@@ -588,7 +590,9 @@ The priority classifier scored 80.0% on a held-out split of its own training fil
 ```powershell
 & "backend\venv\Scripts\python.exe" backend\nlp\train.py
 ```
-This trains both models from `data/complaints_labelled.csv` (415 rows) and `data/priority_labelled.csv` (297 rows).
+The category trainer holds out the original 83 test rows before adding [76 synthetic examples](data/category_supplement.csv) to the 332 training rows. Five-fold cross-validation on the 408 training rows selects the highest mean macro F1 among Logistic Regression, Complement Naive Bayes and a calibrated linear SVM. The selected pipeline scored 76/83 (91.57%) on the original split, up from 69/83. Both versions scored 28/30 on the separate benchmark.
+
+Training writes the selected features and classifier together to `backend/nlp/models/category.pkl`. Restart the API after training to reload the pipeline. Older installations can load the previous two-file model until retraining. Priority uses its own 297 labelled examples.
 
 ### Evaluation
 ```powershell
@@ -672,7 +676,7 @@ flutter build apk
 1. **Campus Structure**: 3 buildings (Lab, Classroom, Staff Room) with realistic room/asset counts
 2. **Escalation Policy**: High=48h, Medium=96h, Low=168h (configurable in escalation_policy table)
 3. **Photo Storage**: Local filesystem (uploads/ directory); production should use cloud storage
-4. **NLP Training Data**: All synthetic (415 category rows, 297 priority rows); real data would be the biggest improvement
+4. **NLP Training Data**: All synthetic (491 category rows including the supplement, 297 priority rows); real data would be the biggest improvement
 5. **Roles**: Fixed 5 roles; extensible by adding to role table
 6. **FCM**: Optional; without Firebase, notifications appear in the app's list only
 7. **Department Authority**: There is no department table. Each building names the authority who receives its escalations (`building.authority_id`), and the seed has one HOD

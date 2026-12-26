@@ -331,16 +331,16 @@ Before fixing: anyone could register as admin, any student could change any comp
 ### NLP
 
 **Q36. What does the NLP do?**
-Three things on the complaint text. TF-IDF + Logistic Regression predicts the category. A second TF-IDF + Logistic Regression model suggests priority, with safety rules that can raise it to high but never lower it. rapidfuzz matches room and asset names. All are suggestions the user can change, and `NLP_ENABLED=false` turns them off.
+The category pipeline strips numbered locations and preserves negations. It combines word and character TF-IDF. A calibrated linear SVM earned the highest mean macro F1 across five folds (86.89%). Below 60% confidence, the reporter must confirm or choose a category. A separate TF-IDF + Logistic Regression model suggests priority, with safety rules that can raise it to high but never lower it. rapidfuzz matches room and asset names. All are suggestions the user can change, and `NLP_ENABLED=false` turns them off.
 
 **Q37. How accurate is it, honestly?**
-On a 30-row hold-out never used for tuning: category 93.3%, priority 63.3%, room 100%, asset 93.3%. The priority figure did **not** improve when we added the classifier: it stayed 63.3%. High recall rose to 8/8 and medium to 9/11, but low fell to 2/11, so it tends to rate things as too urgent. On a held-out split of its own training file it scored 80.0%, against 41.7% for keywords, but one author wrote both parts, so that's optimistic. Thirty rows is too few for firm conclusions, since one row is 3.3 points.
+On the original 83 test rows, category accuracy rose from 69/83 to 76/83. On the separate 30-row benchmark, category scored 93.3%, priority 63.3%, room 66.7% and asset 93.3%. The priority figure did **not** improve when we added the classifier: it stayed 63.3%. High recall rose to 8/8 and medium to 9/11, but low fell to 2/11, so it tends to rate things as too urgent. On a held-out split of its own training file it scored 80.0%, against 41.7% for keywords, but one author wrote both parts, so that's optimistic. Thirty rows is too few for firm conclusions, since one row is 3.3 points.
 
 **Q38. Why not keep tuning until the number is higher?**
 Then the hold-out stops being an independent test, and we would be reporting a fake improvement. In fact, that's what the old 96.7% priority figure on the development set was: it dropped to 63.3% with a model not tuned to that file.
 
 **Q39. Is the training data real?**
-No. It's all synthetic: the category data came from a template script, and the priority data was written from a labelling policy with AI assistance. Real complaints would be the most valuable improvement. Also, the hold-out room and asset rows use exact names from the seed data, so those scores don't tell you how it handles vague wording like "the lab upstairs".
+No. It's all synthetic: the category data includes 415 original examples and 76 extra training examples, and the priority data was written from a labelling policy with AI assistance. Real complaints would be the most valuable improvement. Also, the hold-out room and asset rows use exact names from the seed data, so those scores don't tell you how it handles vague wording like "the lab upstairs".
 
 ### Limitations and future work
 

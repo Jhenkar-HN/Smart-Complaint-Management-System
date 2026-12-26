@@ -97,6 +97,14 @@ MockClient createTestMockClient() {
       );
     }
 
+    if (path == '/nlp/suggest') {
+      return http.Response(jsonEncode({
+        'predicted_category': 'equipment',
+        'confidence': request.body.contains('blurry') ? 0.85 : 0.38,
+        'suggested_priority': 'medium',
+      }), 200);
+    }
+
     if (path == '/complaints/' || path == '/complaints') {
       return http.Response(
         jsonEncode([
@@ -448,6 +456,41 @@ void main() {
   });
 
   group('CreateComplaintScreen Widget Tests', () {
+    testWidgets('uncertain category needs confirmation or a manual selection', (tester) async {
+      await tester.pumpWidget(createTestApp(const CreateComplaintScreen()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Projector is dim');
+      await tester.tap(find.text('AI Detect'));
+      await tester.pumpAndSettle();
+      final field = find.byType(DropdownButtonFormField<String>).first;
+      expect(tester.state<FormFieldState<String>>(field).validate(), isFalse);
+      await tester.pump();
+      await tester.ensureVisible(find.text('Confirm equipment'));
+      await tester.tap(find.text('Confirm equipment'));
+      await tester.pumpAndSettle();
+      expect(tester.state<FormFieldState<String>>(field).value, 'equipment');
+      expect(tester.state<FormFieldState<String>>(field).validate(), isTrue);
+      expect(find.text('Confirm equipment'), findsNothing);
+    });
+
+    testWidgets('a confident suggestion applies and can be overridden', (tester) async {
+      await tester.pumpWidget(createTestApp(const CreateComplaintScreen()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Projector is blurry');
+      await tester.tap(find.text('AI Detect'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected category: equipment'), findsOneWidget);
+      expect(find.text('Confirm equipment'), findsNothing);
+      final field = find.byType(DropdownButtonFormField<String>).first;
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Network').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected category: network'), findsOneWidget);
+    });
+
     testWidgets('renders complaint submission form fields and NLP action', (WidgetTester tester) async {
       await tester.pumpWidget(createTestApp(const CreateComplaintScreen()));
       await tester.runAsync(() async {

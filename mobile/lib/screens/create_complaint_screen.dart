@@ -28,7 +28,8 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
   Room? _selectedRoom;
   Asset? _selectedAsset;
 
-  String _selectedCategory = 'electrical';
+  static const _autoApplyThreshold = 0.60;
+  String? _selectedCategory = 'electrical';
   String _selectedPriority = 'medium';
 
   final List<String> _categories = [
@@ -56,6 +57,12 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
   void initState() {
     super.initState();
     _loadBuildings();
+  }
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadBuildings() async {
@@ -145,33 +152,50 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
     setState(() => _isSuggestingNLP = true);
     final suggestion = await ApiService.getNLPSuggestion(text);
+    if (!mounted) return;
     setState(() => _isSuggestingNLP = false);
-
-    if (suggestion != null) {
-      setState(() {
-        _nlpSuggestion = suggestion;
-        if (_categories.contains(suggestion.predictedCategory.toLowerCase())) {
-          _selectedCategory = suggestion.predictedCategory.toLowerCase();
-        }
-        if (_priorities.contains(suggestion.suggestedPriority.toLowerCase())) {
-          _selectedPriority = suggestion.suggestedPriority.toLowerCase();
-        }
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'AI applied: Category "${suggestion.predictedCategory}", Priority "${suggestion.suggestedPriority}" (Confidence ${(suggestion.confidence * 100).toStringAsFixed(0)}%)',
-            ),
-            backgroundColor: Colors.teal.shade700,
-          ),
-        );
-      }
-    } else if (mounted) {
+    if (_descriptionController.text.trim() != text) return;
+    if (suggestion == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('AI suggestions are unavailable. Please choose the category and priority yourself.')),
       );
+      return;
     }
+
+    final category = suggestion.predictedCategory.toLowerCase();
+    final priority = suggestion.suggestedPriority.toLowerCase();
+    setState(() {
+      _nlpSuggestion = suggestion;
+      _selectedCategory = suggestion.confidence >= _autoApplyThreshold &&
+              _categories.contains(category)
+          ? category
+          : null;
+      if (_priorities.contains(priority)) _selectedPriority = priority;
+    });
+  }
+
+  Widget _categoryReview(NLPSuggestion suggestion) {
+    final category = suggestion.predictedCategory.toLowerCase();
+    final available = suggestion.confidence > 0 && _categories.contains(category);
+    final percent = (suggestion.confidence * 100).toStringAsFixed(0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(available
+            ? 'Suggested category: $category ($percent% confidence)'
+            : 'Choose a category manually.'),
+        Text('Suggested priority: ${suggestion.suggestedPriority}'),
+        if (_selectedCategory == null && available) ...[
+          const Text('Please confirm this suggestion or select another category below.'),
+          OutlinedButton(
+            onPressed: () => setState(() => _selectedCategory = category),
+            child: Text('Confirm $category'),
+          ),
+        ],
+        if (_selectedCategory != null)
+          Text('Selected category: $_selectedCategory'),
+      ],
+    );
   }
 
   Future<void> _submitComplaint() async {
@@ -188,7 +212,7 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
     final res = await ApiService.createComplaint(
       roomId: _selectedRoom!.roomId,
       assetId: _selectedAsset?.assetId,
-      category: _selectedCategory,
+      category: _selectedCategory!,
       description: _descriptionController.text.trim(),
       priority: _selectedPriority,
     );
@@ -259,17 +283,15 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
                                   children: [
-                                    const Icon(Icons.edit_note, color: Colors.indigo),
-                                    const SizedBox(width: 8),
-                                    const Expanded(
-                                      child: Text(
-                                        'Complaint Description',
-                                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                      ),
+                                    const Text(
+                                      'Complaint Description',
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                                     ),
-                                    const SizedBox(width: 8),
                                     OutlinedButton.icon(
                                       icon: _isSuggestingNLP
                                           ? const SizedBox(
@@ -284,13 +306,18 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                         side: BorderSide(color: Colors.teal.shade300),
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       ),
-                                      onPressed: _isSuggestingNLP ? null : _runNLPSuggestion,
+                                      onPressed: _isSuggestingNLP || _isSubmitting ? null : _runNLPSuggestion,
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 8),
                                 TextFormField(
                                   controller: _descriptionController,
+                                  onChanged: (_) {
+                                    if (_nlpSuggestion != null) {
+                                      setState(() => _nlpSuggestion = null);
+                                    }
+                                  },
                                   maxLines: 4,
                                   decoration: InputDecoration(
                                     hintText: 'Describe the issue (e.g., Projector display flickering in Classroom 101)...',
@@ -315,20 +342,7 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.check_circle_outline, size: 16, color: Colors.teal),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              'NLP Detected: Category: ${_nlpSuggestion!.predictedCategory} | Priority: ${_nlpSuggestion!.suggestedPriority}',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: Colors.teal.shade900,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                        _categoryReview(_nlpSuggestion!),
                                         if (_nlpSuggestion!.detectedRoom != null)
                                           Text(
                                             '• Detected Room: ${_nlpSuggestion!.detectedRoom}',
@@ -478,15 +492,21 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                   children: [
                                     Icon(Icons.tune, color: Colors.indigo),
                                     SizedBox(width: 8),
-                                    Text(
-                                      'Classification',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                    Expanded(
+                                      child: Text(
+                                        'Classification',
+                                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      ),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 14),
                                 DropdownButtonFormField<String>(
+                                  isExpanded: true,
                                   value: _selectedCategory,
+                                  validator: (value) => value == null
+                                      ? 'Confirm or choose a category'
+                                      : null,
                                   decoration: const InputDecoration(
                                     labelText: 'Category',
                                     border: OutlineInputBorder(),
@@ -494,7 +514,7 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
                                   items: _categories.map((c) {
                                     return DropdownMenuItem(
                                       value: c,
-                                      child: Text(c[0].toUpperCase() + c.substring(1)),
+                                      child: _dropdownText(c[0].toUpperCase() + c.substring(1)),
                                     );
                                   }).toList(),
                                   onChanged: (c) {
@@ -618,7 +638,7 @@ class _CreateComplaintScreenState extends State<CreateComplaintScreen> {
 
                         // Submit Button
                         ElevatedButton(
-                          onPressed: _isSubmitting ? null : _submitComplaint,
+                          onPressed: _isSubmitting || _isSuggestingNLP ? null : _submitComplaint,
                           style: ElevatedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

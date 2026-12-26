@@ -46,7 +46,7 @@ The [registration DFD](../report/figures/dfd_level2_register.png) follows the re
 │      BUSINESS LOGIC         │   │      NLP MODULE            │
 │                             │   │                            │
 │  • Security (bcrypt, JWT)   │   │  • TF-IDF Vectorizer       │
-│  • File Upload Validation   │   │  • Logistic Regression     │
+│  • File Upload Validation   │   │  • SVM and logistic models │
 │  • Notification Service     │   │  • Fuzzy Matching          │
 │  • Activity Logging         │   │  • Priority Detection      │
 └─────────────────────────────┘   └────────────────────────────┘
@@ -224,10 +224,10 @@ The eight routers register 41 operations, including two alternative photo upload
 - Failures are caught and logged, so they never break the request
 
 **NLP Module:**
-- **Training**: scikit-learn pipeline with TF-IDF + LogisticRegression
+- **Training**: Five-fold category model selection by macro F1. The selected pipeline bundles location cleaning, word and character TF-IDF and a calibrated linear SVM in `category.pkl`.
 - **Inference**: predict.py with loaded models
 - **Features**:
-  1. Category classification (6 categories)
+  1. Category classification (6 categories). Below 60% confidence the app asks for confirmation or a manual category.
   2. Priority suggestion (TF-IDF + Logistic Regression, safety rules can only raise it to high)
   3. Fuzzy room/asset matching (rapidfuzz)
 - **Storage**: Model files in nlp/models/, results in MongoDB
